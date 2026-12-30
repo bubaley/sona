@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const read = file => readFileSync(file, 'utf8').trim();
@@ -20,9 +21,17 @@ const task = process.argv[2];
 if (task === 'collect') {
   const local = targets.filter(([os]) => os === process.env.RUNNER_OS);
   assert(local.length);
+  const mac = process.env.RUNNER_OS === 'macOS';
+  const bundle = join('target', mac ? process.env.MAC_TARGET || '' : '', 'release', 'bundle');
+  if (mac) {
+    const app = join(bundle, 'macos', 'Sona.app');
+    const binary = join(app, 'Contents', 'MacOS', 'sona');
+    assert.equal(execFileSync('lipo', ['-archs', binary], {encoding:'utf8'}).trim(), 'arm64');
+    execFileSync('codesign', ['--verify', '--deep', '--strict', app], {stdio:'inherit'});
+  }
   mkdirSync(assets, { recursive: true });
   for (const [, folder, ext, name, platform] of local) {
-    const dir = join('target', 'release', 'bundle', folder);
+    const dir = join(bundle, folder);
     const matches = readdirSync(dir).filter(f => f.endsWith(ext));
     assert.equal(matches.length, 1, 'Expected one ' + ext + ' in ' + dir);
     const src = join(dir, matches[0]);
