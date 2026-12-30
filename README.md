@@ -9,21 +9,21 @@
 <table>
   <tr>
     <td align="center" valign="top" width="33%">
-      <a href="https://github.com/bubaley/sona/releases/download/v0.3.4/Sona-0.3.4-mac-arm64.dmg">
+      <a href="https://github.com/bubaley/sona/releases/download/v0.3.5/Sona-0.3.5-mac-arm64.dmg">
         <img src="docs/images/macos.webp" alt="Download Sona for macOS"><br>
         <strong>macOS</strong>
       </a><br>
       <sub>arm64 · DMG</sub>
     </td>
     <td align="center" valign="top" width="33%">
-      <a href="https://github.com/bubaley/sona/releases/download/v0.3.4/Sona-0.3.4-windows-x64-setup.exe">
+      <a href="https://github.com/bubaley/sona/releases/download/v0.3.5/Sona-0.3.5-windows-x64-setup.exe">
         <img src="docs/images/windows.webp" alt="Download Sona for Windows"><br>
         <strong>Windows</strong>
       </a><br>
       <sub>x64 · EXE</sub>
     </td>
     <td align="center" valign="top" width="33%">
-      <a href="https://github.com/bubaley/sona/releases/download/v0.3.4/Sona-0.3.4-linux-x86_64.AppImage">
+      <a href="https://github.com/bubaley/sona/releases/download/v0.3.5/Sona-0.3.5-linux-x86_64.AppImage">
         <img src="docs/images/linux.webp" alt="Download Sona for Linux"><br>
         <strong>Linux</strong>
       </a><br>
@@ -33,7 +33,7 @@
 </table>
 
 <p align="center">
-  <a href="https://github.com/bubaley/sona/releases/download/v0.3.4/Sona-0.3.4-linux-amd64.deb">Ubuntu DEB</a>
+  <a href="https://github.com/bubaley/sona/releases/download/v0.3.5/Sona-0.3.5-linux-amd64.deb">Ubuntu DEB</a>
    ·  <a href="https://github.com/bubaley/sona/releases/latest">Releases</a>
    ·  <a href="#installation-and-updates">Setup</a>
    ·  <a href="#development">Build</a>
@@ -70,7 +70,7 @@ Choose the [latest installer](https://github.com/bubaley/sona/releases/latest) f
 
 - Apple Silicon, macOS 12 or later. Open the DMG and drag Sona to Applications. For automatic pasting, enable Sona in **Privacy & Security → Accessibility**. The app is ad-hoc signed, without Apple notarization. macOS may require approval in Privacy & Security and a fresh grant of Accessibility after updates. If Sona is already enabled but still asks for permission, remove its entry with the minus button. In **Sona → Settings → Dictation**, click **Allow pasting**, then enable Sona again in Accessibility.
 - Windows x64. Run the NSIS installer ending in `-setup.exe`. The app uses WebView2. The installer does not have a Windows publisher certificate.
-- Linux x64. Make the AppImage executable or run `sudo apt install ./Sona-0.3.4-linux-amd64.deb` in the downloads folder on Ubuntu 24.04. A desktop session and audio input are required.
+- Linux x64. Make the AppImage executable or run `sudo apt install ./Sona-0.3.5-linux-amd64.deb` in the downloads folder on Ubuntu 24.04. A desktop session and audio input are required.
 
 Sona checks GitHub Releases on startup, every 15 minutes and when you return to the window after a minute or more. An update banner on the main screen opens the installation controls. Use **Settings → App** to check manually or install an available version while idle. The app verifies the update signature with its embedded public key before installation and restart. You do not need to download the signatures, manifest or macOS update archive manually.
 
