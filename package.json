@@ -5,10 +5,14 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
+    "lint": "eslint ui scripts tests --max-warnings 0",
     "test:ui": "node tests/ui.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@tauri-apps/cli": "^2.9.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
     "playwright": "^1.57.0"
   }
 }

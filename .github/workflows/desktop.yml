@@ -7,6 +7,39 @@ on:
 permissions:
   contents: read
 jobs:
+  checks:
+    name: Lint and test UI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Validate GitHub Actions
+        run: |
+          curl -fsSL --retry 3 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$RUNNER_TEMP/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
+      - run: npm ci
+      - run: npm run lint
+      - name: Verify release versions
+        run: node scripts/release.mjs version
+      - name: Test UI in Chromium
+        run: BROWSER=chromium EXE="$(command -v google-chrome)" npm run test:ui
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/ms-playwright
+          key: webkit-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Test UI in WebKit
+        run: |
+          npx playwright install --with-deps webkit
+          npm run test:ui
+
   build:
     name: Build ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -15,7 +48,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: macos-15
             bundles: app,dmg
           - os: windows-latest
             bundles: nsis
@@ -35,7 +68,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d
         with:
           toolchain: stable
-          components: rustfmt
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
           shared-key: sona-release-${{ runner.os }}-${{ runner.arch }}
@@ -56,11 +89,26 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" "$cache"
       - run: npm ci
       - run: cargo fmt --package sona --check
-      - run: cargo test --locked --release --features custom-protocol
-      - run: node scripts/release.mjs version
-      - name: Test UI in Chromium
-        if: runner.os == 'Linux'
-        run: BROWSER=chromium EXE="$(command -v google-chrome)" npm run test:ui
+      - name: Clippy
+        run: cargo clippy --locked --release --features custom-protocol --all-targets --no-deps -- -D warnings
+      - name: Rust tests
+        run: cargo test --locked --release --features custom-protocol
+      - name: Test clipboard restoration
+        if: runner.os == 'macOS'
+        run: sh scripts/test-paste.sh
+      - name: Cache verified TinyASR model files
+        if: runner.os == 'macOS'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: models/*.gz
+          key: tinyasr-${{ hashFiles('src/model.rs') }}
+      - name: Test five audio formats, live captions and the fallback pass
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          command -v ffmpeg >/dev/null || brew install ffmpeg
+          sh scripts/test-asr.sh
       - name: Build pull request without release credentials
         if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
         run: cargo build --locked --release --features custom-protocol
@@ -86,7 +134,7 @@ jobs:
           compression-level: 0
 
   release:
-    needs: build
+    needs: [checks, build]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions:

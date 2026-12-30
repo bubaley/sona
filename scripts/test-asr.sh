@@ -8,4 +8,4 @@ for ext in mp3 m4a flac; do
   ffmpeg -y -loglevel error -i .cache/voice.aiff ".cache/voice.$ext"
 done
 ffmpeg -y -loglevel error -i .cache/voice.aiff -c:a libopus .cache/voice.ogg
-cargo test --locked --release --features custom-protocol -- --include-ignored --nocapture
+cargo test --locked --release --features custom-protocol -- --ignored --nocapture

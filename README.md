@@ -35,8 +35,9 @@ Use current stable Rust, Node.js 24 and the platform's [Tauri prerequisites](htt
 ```sh
 npm ci
 npm run dev
+npm run lint
 cargo test --locked --release --features custom-protocol
-cargo clippy --locked --release --features custom-protocol --no-deps -- -D warnings
+cargo clippy --locked --release --features custom-protocol --all-targets --no-deps -- -D warnings
 npx playwright install webkit chromium
 npm run test:ui
 BROWSER=chromium npm run test:ui
@@ -44,7 +45,7 @@ BROWSER=chromium npm run test:ui
 
 For a local build without an update signing key use `npm run build -- --ci --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'` on macOS, using `nsis` on Windows or `deb` on Linux. The packaging directory also contains installer definitions used for local cross-builds.
 
-GitHub Actions runs tests and native builds on all three platforms. Pull requests do not receive release credentials. Main builds use the repository secret `TAURI_SIGNING_PRIVATE_KEY` and package signed update assets. Each new version publishes once after all platforms pass, with a matching `latest.json`. Bump Cargo.toml, tauri.conf.json, package.json, both lockfiles and local installer definitions together. A fork needs its own key pair, public key and release endpoint. Keep the private key outside the checkout.
+GitHub Actions checks the workflows with actionlint, runs ESLint and UI tests in Chromium and WebKit, and gates publication on rustfmt, Clippy, tests and native builds on all three platforms. macOS also tests the pasteboard and recognition using a system-generated Russian phrase. The model cache is verified before use. Pull requests do not receive release credentials. Main builds use the repository secret `TAURI_SIGNING_PRIVATE_KEY` and package signed update assets. Each new version publishes once after all platforms pass, with a matching `latest.json`. Bump Cargo.toml, tauri.conf.json, package.json, both lockfiles and local installer definitions together. A fork needs its own key pair, public key and release endpoint. Keep the private key outside the checkout.
 
 On macOS, `sh scripts/test-paste.sh` exercises a private pasteboard with synthetic data without sending keystrokes. `sh scripts/test-asr.sh` uses the Milena system voice and FFmpeg to generate fixtures, then exercises the model cache, five formats and live recognition. For a Linux end-to-end test place the release ELF at `dist/sona-linux-x64`, generate those fixtures, build the test image with `docker build --platform linux/amd64 -t sona-tests:bookworm - < tests/linux.Dockerfile`, and run `sh scripts/test-linux.sh`. This test uses Xvfb, a synthetic PulseAudio monitor and a disposable GTK input in a network-isolated container.
 

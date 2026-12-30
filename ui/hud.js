@@ -4,7 +4,7 @@ const bars=Array.from({length:15},()=>{
   const bar=document.createElement('i');$('#bars').append(bar);return bar;
 });
 let phase;
-function status(s) {
+function renderStatus(s) {
   phase=s.phase;
   const live=phase==='recording';
   $('#signal').hidden=!live;
@@ -34,5 +34,5 @@ function meter([duration,level,caption]){
     v.style.height=(3+level*(2+weights[i]*14)*rhythm)+'px';
   });
 }
-Promise.all([listen('status',e=>status(e.payload)),listen('meter',e=>meter(e.payload))])
-  .then(()=>window.__TAURI__.core.invoke('snapshot')).then(s=>status(s.status)).then(()=>window.__TAURI__.core.invoke('mounted'));
+Promise.all([listen('status',e=>renderStatus(e.payload)),listen('meter',e=>meter(e.payload))])
+  .then(()=>window.__TAURI__.core.invoke('snapshot')).then(s=>renderStatus(s.status)).then(()=>window.__TAURI__.core.invoke('mounted'));

@@ -1,3 +1,4 @@
+/* exported icons, icon */
 const paths = {
   brand:'<g fill="currentColor" stroke="none" transform="translate(12 12) skewX(-11) scale(.88)"><rect x="-11.6" y="-3" width="3.2" height="6" rx="1.6"/><rect x="-6.6" y="-8" width="3.2" height="16" rx="1.6"/><rect x="-1.6" y="-11.5" width="3.2" height="23" rx="1.6"/><rect x="3.4" y="-6.5" width="3.2" height="13" rx="1.6"/><rect x="8.4" y="-3" width="3.2" height="6" rx="1.6"/></g>',
   mic:'<rect x="8.5" y="2" width="7" height="13" rx="3.5"/><path d="M5 10.5v1a7 7 0 0 0 14 0v-1M12 19v3"/>',
