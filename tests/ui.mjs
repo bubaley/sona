@@ -316,7 +316,6 @@ try {
   assert.ok(await page.isVisible('#insert')&&await page.isVisible('#copy')&&await page.isVisible('#stop'));
   assert.ok(await page.isVisible('#signal')&&await page.isHidden('#message'));
   await expectText('#seconds','00:00');
-  const normalWidth=(await page.locator('#pill').boundingBox()).width;
   await page.evaluate(()=>{fire('status',{phase:'recording'});fire('meter',[11,.9,'Встреча в пятницу в офисе. Пожалуйста, напомни мне взять с собой все документы. Привет, проверка записи. Давай встретимся завтра в 5 часов вечера.']);});
   await page.waitForTimeout(250);await shot('hud');
   await expectText('#seconds','00:11');
@@ -342,14 +341,24 @@ try {
   await page.evaluate(()=>fire('hud-layout',{edge:'bottom',actions:'hidden',epoch:8}));
   assert.equal(await page.locator('#signal button:visible').count(),0);
   assert.equal(await page.evaluate(()=>window.lastBounds.bounds.width),0);
-  await page.evaluate(()=>fire('hud-layout',{edge:'bottom',actions:'hover',epoch:9}));
-  await page.waitForTimeout(300);
+  await page.evaluate(()=>{
+    document.activeElement?.blur();
+    fire('hud-layout',{edge:'bottom',actions:'hover',epoch:9});
+  });
+  // Wait for the controls themselves. Linux WebKit can substitute timer
+  // fonts with different digit widths between 00:00 and 00:11.
+  const waitForButtons=width=>page.waitForFunction(expected=>
+    Array.from(document.querySelectorAll('#signal button')).every(b=>
+      b.getBoundingClientRect().width===expected &&
+      Number(getComputedStyle(b).opacity)===(expected?1:0)
+    ),width,{timeout:5000});
+  await waitForButtons(0);
   const compactWidth=(await page.locator('#pill').boundingBox()).width;
   await page.hover('#seconds');
-  await page.waitForTimeout(300);
+  await waitForButtons(26);
   await shot('hud-stop');
   const wider=(await page.locator('#pill').boundingBox()).width;
-  assert.ok(wider>compactWidth+65&&Math.abs(wider-normalWidth)<1);
+  assert.ok(wider>=compactWidth+3*26 && wider<=360,JSON.stringify({wider,compactWidth}));
   await page.click('#stop');
   assert.deepEqual(await page.evaluate(()=>window.lastStop),{epoch:9,action:'history'});
   assert.ok(await page.evaluate(()=>!calls.includes('toggle')));
