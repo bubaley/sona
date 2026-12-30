@@ -1,5 +1,7 @@
 use crate::delivery::Delivery;
-use tauri::{AppHandle, Manager, PhysicalPosition};
+use tauri::AppHandle;
+#[cfg(target_os = "linux")]
+use tauri::Manager;
 type Clipboard = std::sync::Mutex<Option<arboard::Clipboard>>;
 #[cfg(target_os = "macos")]
 pub use native::{mic_state, open_privacy};
@@ -37,39 +39,21 @@ pub fn prepare_linux(app: &AppHandle) -> tauri::Result<()> {
         win.set_type_hint(gtk::gdk::WindowTypeHint::Notification);
         win.set_skip_pager_hint(true);
         win.input_shape_combine_region(Some(&Region::create_rectangle(&RectangleInt::new(
-            88, 94, 184, 35,
+            0, 0, 0, 0,
         ))));
     }
     Ok(())
 }
 
-pub fn show_hud(app: &AppHandle, epoch: u64) {
-    let Some(w) = app.get_webview_window("hud") else {
-        return;
-    };
-    let monitor = app
-        .cursor_position()
-        .ok()
-        .and_then(|pos| app.monitor_from_point(pos.x, pos.y).ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten());
-    if let Some(screen) = monitor {
-        let area = screen.work_area();
-        let scale = screen.scale_factor();
-        let x = area.position.x + (area.size.width as i32 - (360. * scale) as i32) / 2;
-        let y = area.position.y + area.size.height as i32 - (152. * scale) as i32;
-        let _ = w.set_position(PhysicalPosition::new(x, y));
-    }
+pub fn present(_app: &AppHandle, w: &tauri::WebviewWindow) {
     #[cfg(target_os = "linux")]
-    {
-        let _ = epoch;
-        let _ = w.show();
-    }
+    let _ = w.show();
     #[cfg(not(target_os = "linux"))]
     let _ = w.set_ignore_cursor_events(true);
     #[cfg(target_os = "macos")]
     {
         let window = w.clone();
-        let _ = app.run_on_main_thread(move || {
+        let _ = _app.run_on_main_thread(move || {
             if let Ok(ptr) = window.ns_window() {
                 // The Tauri window owns this NSWindow for the lifetime of the closure.
                 unsafe { native::sona_present(ptr) };
@@ -78,47 +62,6 @@ pub fn show_hud(app: &AppHandle, epoch: u64) {
     }
     #[cfg(target_os = "windows")]
     let _ = w.show();
-    #[cfg(not(target_os = "linux"))]
-    track_pill(w, epoch);
-}
-
-// Keep captions and the transparent area click-through. Only the timer accepts
-// clicks, and only while this recording is live.
-#[cfg(not(target_os = "linux"))]
-fn track_pill(w: tauri::WebviewWindow, epoch: u64) {
-    use std::{sync::atomic::Ordering, thread, time::Duration};
-    thread::spawn(move || {
-        let service = w.state::<crate::Shared>();
-        let mut inside = false;
-        loop {
-            thread::sleep(Duration::from_millis(40));
-            if epoch != service.epoch.load(Ordering::SeqCst) {
-                break;
-            }
-            if !matches!(
-                service.status.lock().unwrap().phase,
-                "starting" | "recording"
-            ) {
-                if inside {
-                    let _ = w.set_ignore_cursor_events(true);
-                }
-                break;
-            }
-            let (Ok(cursor), Ok(origin), Ok(scale)) =
-                (w.cursor_position(), w.inner_position(), w.scale_factor())
-            else {
-                continue;
-            };
-            let local = (
-                (cursor.x - origin.x as f64) / scale,
-                (cursor.y - origin.y as f64) / scale,
-            );
-            let hit = (88.0..272.0).contains(&local.0) && (94.0..129.0).contains(&local.1);
-            if hit != inside && w.set_ignore_cursor_events(!hit).is_ok() {
-                inside = hit;
-            }
-        }
-    });
 }
 
 #[cfg(target_os = "macos")]
@@ -134,7 +77,7 @@ mod native {
     pub fn access(prompt: bool) -> bool {
         unsafe { sona_access(prompt) }
     }
-    pub fn paste(text: &str, keep: bool, _: &super::Clipboard) -> super::Delivery {
+    pub fn paste(text: &str, keep: bool, _: &crate::Service) -> super::Delivery {
         let flags = unsafe { sona_paste(text.as_ptr(), text.len(), keep) };
         super::Delivery {
             sent: flags & 1 != 0,
@@ -168,8 +111,8 @@ mod native {
     pub fn microphone() -> bool {
         true
     }
-    pub fn paste(text: &str, keep: bool, clipboard: &super::Clipboard) -> super::Delivery {
-        let copied = keep && super::write(clipboard, text);
+    pub fn paste(text: &str, keep: bool, service: &crate::Service) -> super::Delivery {
+        let copied = keep && super::write(&service.clipboard, text);
         let key = |vk, scan, flags| INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
@@ -224,7 +167,7 @@ mod native {
     }
     pub fn access(_: bool) -> bool {
         if crate::keys::wayland() {
-            crate::wayland::allowed()
+            false
         } else {
             std::env::var_os("DISPLAY").is_some()
         }
@@ -261,14 +204,24 @@ mod native {
         c.flush()?;
         Ok(())
     }
-    pub fn paste(text: &str, keep: bool, clipboard: &super::Clipboard) -> super::Delivery {
-        if !access(false) {
+    pub fn paste(text: &str, keep: bool, service: &crate::Service) -> super::Delivery {
+        let keyboard = if crate::keys::wayland() {
+            crate::wayland::Keyboard::open(service).ok()
+        } else {
+            None
+        };
+        if keyboard.is_none() && !access(false) {
             return super::Delivery {
-                copied: keep && super::write(clipboard, text),
+                copied: keep && super::write(&service.clipboard, text),
                 ..Default::default()
             };
         }
-        let mut guard = clipboard.lock().unwrap();
+        let mut guard = service.clipboard.lock().unwrap();
+        if crate::wl_clipboard::available()
+            && let Some(keyboard) = keyboard
+        {
+            return crate::wl_clipboard::paste(keyboard, text, keep);
+        }
         let Ok(board) = super::get(&mut guard) else {
             return Default::default();
         };
@@ -304,10 +257,10 @@ mod native {
             return Default::default();
         }
         let stamp = owner().ok();
-        let sent = if crate::keys::wayland() {
+        let sent = if let Some(keyboard) = keyboard {
             // Let the compositor propagate ownership across the XWayland bridge.
             std::thread::sleep(std::time::Duration::from_millis(55));
-            board.get_text().is_ok_and(|s| s == text) && crate::wayland::paste()
+            board.get_text().is_ok_and(|s| s == text) && keyboard.paste()
         } else {
             inject().is_ok()
         };
@@ -347,9 +300,13 @@ pub fn get(
     }
     Ok(slot.as_mut().unwrap())
 }
-#[cfg(not(target_os = "macos"))]
-fn write(clipboard: &Clipboard, text: &str) -> bool {
-    get(&mut clipboard.lock().unwrap())
+pub fn write(clipboard: &Clipboard, text: &str) -> bool {
+    let mut guard = clipboard.lock().unwrap();
+    #[cfg(target_os = "linux")]
+    if crate::wl_clipboard::available() {
+        return crate::wl_clipboard::copy(text);
+    }
+    get(&mut guard)
         .and_then(|b| b.set_text(text.to_owned()))
         .is_ok()
 }

@@ -8,11 +8,15 @@ mod gesture;
 #[cfg(target_os = "linux")]
 mod gnome;
 mod history;
+mod hud;
+use delivery::Action;
 mod keys;
 mod model;
 mod platform;
 #[cfg(target_os = "linux")]
 mod wayland;
+#[cfg(target_os = "linux")]
+mod wl_clipboard;
 
 use anyhow::{Context, Result, anyhow, ensure};
 use history::Entry;
@@ -62,6 +66,9 @@ struct Preferences {
     interface: String,
     hotkey: String,
     copy_after: bool,
+    wayland_paste: bool,
+    hud_position: hud::Position,
+    hud_actions: hud::Actions,
     show_tray: bool,
     onboarded: bool,
 }
@@ -72,6 +79,9 @@ impl Default for Preferences {
             interface: "system".into(),
             hotkey: keys::default_key().into(),
             copy_after: false,
+            wayland_paste: false,
+            hud_position: Default::default(),
+            hud_actions: Default::default(),
             show_tray: true,
             onboarded: false,
         }
@@ -115,6 +125,9 @@ struct Service {
     hud_ready: AtomicBool,
     health_lock: Mutex<()>,
     epoch: AtomicU64,
+    action: Mutex<Action>,
+    layout: Mutex<hud::Layout>,
+    bounds: Mutex<hud::Bounds>,
 }
 
 type Shared = Arc<Service>;
@@ -150,6 +163,9 @@ impl Service {
             hud_ready: AtomicBool::new(false),
             health_lock: Mutex::new(()),
             epoch: AtomicU64::new(0),
+            action: Default::default(),
+            layout: Default::default(),
+            bounds: Default::default(),
         })
     }
     fn report(&self, app: &AppHandle, status: Status) {
@@ -206,7 +222,10 @@ impl Service {
     }
     fn copy(&self, text: &str) -> Result<()> {
         ensure!(!text.is_empty(), "Нет текста");
-        platform::get(&mut self.clipboard.lock().unwrap())?.set_text(text.to_owned())?;
+        ensure!(
+            platform::write(&self.clipboard, text),
+            "Не удалось скопировать в системный буфер обмена"
+        );
         Ok(())
     }
     fn stop_recording(&self, app: &AppHandle, status: &mut Status) {
@@ -218,10 +237,15 @@ impl Service {
     }
 
     fn release(&self, app: &AppHandle, epoch: u64) {
+        self.finish(app, epoch, Action::Auto);
+    }
+
+    fn finish(&self, app: &AppHandle, epoch: u64, action: Action) {
         let mut status = self.status.lock().unwrap();
         if self.epoch.load(Ordering::SeqCst) == epoch
             && matches!(status.phase, "recording" | "starting")
         {
+            *self.action.lock().unwrap() = action;
             self.stop_recording(app, &mut status);
         }
     }
@@ -246,16 +270,18 @@ impl Service {
             epoch = self.epoch.fetch_add(1, Ordering::SeqCst) + 1;
             *s = Status::new(if mic { "starting" } else { "importing" });
             if mic {
+                *self.action.lock().unwrap() = Action::Auto;
+                *self.bounds.lock().unwrap() = Default::default();
                 *self.stop.lock().unwrap() = Some(tx);
             }
             let _ = app.emit("status", s.clone());
         }
+        let prefs = self.prefs.lock().unwrap().clone();
         if mic {
-            platform::show_hud(app, epoch);
+            hud::show(app, epoch, &prefs);
         } else if let Some(hud) = app.get_webview_window("hud") {
             let _ = hud.hide();
         }
-        let prefs = self.prefs.lock().unwrap().clone();
         let (this, app) = (self.clone(), app.clone());
         thread::spawn(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -388,7 +414,9 @@ impl Service {
         }
         item.save(dir)?;
         if let Job::Dictate { shortcut } = job {
-            return Ok(self.deliver(&item.text, shortcut, prefs.copy_after).into());
+            let action = *self.action.lock().unwrap();
+            let (paste, copy) = action.resolve(shortcut, prefs.copy_after);
+            return Ok(self.deliver(&item.text, paste, copy).into());
         }
         Ok("Расшифровка сохранена".into())
     }
@@ -413,11 +441,16 @@ fn mounted(window: tauri::WebviewWindow, state: State<Shared>) {
 
 #[tauri::command]
 fn snapshot(app: AppHandle, state: State<Shared>) -> serde_json::Value {
-    serde_json::json!({"status":state.status.lock().unwrap().clone(),"settings":state.prefs.lock().unwrap().clone(),
+    #[cfg(target_os = "linux")]
+    let needs_clipboard =
+        std::env::var_os("WAYLAND_DISPLAY").is_some() && !wl_clipboard::available();
+    #[cfg(not(target_os = "linux"))]
+    let needs_clipboard = false;
+    serde_json::json!({"layout":state.layout.lock().unwrap().to_owned(),"status":state.status.lock().unwrap().clone(),"settings":state.prefs.lock().unwrap().clone(),
         "version":app.package_info().version.to_string(),"autostart":app.autolaunch().is_enabled().ok(),
         "systemLanguage":system_languages().0,
         "gnome":state.keys.gnome.load(Ordering::Relaxed),
-        "defaultKey":keys::default_key(),"wayland":keys::wayland(),"keyLabel":state.keys.label.lock().unwrap().clone(),
+        "needsClipboard":needs_clipboard,"defaultKey":keys::default_key(),"wayland":keys::wayland(),"keyLabel":state.keys.label.lock().unwrap().clone(),
         "tray":app.tray_by_id("sona").is_some(),"mic":platform::mic_state(),
         "shortcut":state.shortcut.load(Ordering::Relaxed),"access":platform::access(false),"platform":std::env::consts::OS,"dir":state.history})
 }
@@ -473,24 +506,18 @@ fn save_settings(app: AppHandle, state: State<Shared>, settings: Preferences) ->
         app.state::<TrayLabels>().localize(settings.ui_language());
         let _ = app.emit("interface", settings.ui_language());
     }
-    *state.prefs.lock().unwrap() = settings;
+    let mut slot = state.prefs.lock().unwrap();
+    #[cfg(target_os = "linux")]
+    if !settings.wayland_paste {
+        wayland::forget(&state.root);
+    }
+    *slot = settings;
     Ok(())
 }
 
 #[tauri::command]
 fn permissions() -> serde_json::Value {
     serde_json::json!({"access":platform::access(false),"mic":platform::mic_state()})
-}
-#[tauri::command]
-async fn wayland_paste(app: AppHandle, enabled: bool) -> Response<()> {
-    #[cfg(target_os = "linux")]
-    if keys::wayland() {
-        return wayland::set_access(app, enabled).await.map_err(|_| {
-            "Нет доступа к клавиатуре. Включите копирование и вставляйте текст через Ctrl+V.".into()
-        });
-    }
-    let _ = (app, enabled);
-    Err("Wayland only".into())
 }
 #[tauri::command]
 async fn request_permission(app: AppHandle, mic: bool) -> Response<()> {
@@ -533,9 +560,8 @@ fn download(app: AppHandle, state: State<Shared>) {
     state.prepare(&app);
 }
 #[tauri::command]
-fn stop_dictation(app: AppHandle, state: State<Shared>) {
-    // A delayed click after a keyboard release must never start another capture.
-    state.release(&app, state.epoch.load(Ordering::SeqCst));
+fn stop_dictation(app: AppHandle, state: State<Shared>, epoch: u64, action: Action) {
+    state.finish(&app, epoch, action);
 }
 #[tauri::command]
 fn toggle(app: AppHandle, state: State<Shared>) -> Response<()> {
@@ -548,9 +574,14 @@ fn entries(state: State<Shared>) -> Response<Vec<Entry>> {
     Entry::list(&state.history).map_err(message)
 }
 #[tauri::command]
-fn copy_text(state: State<Shared>, id: Uuid) -> Response<()> {
-    let item = Entry::read(&state.history, id).map_err(message)?;
-    state.copy(&item.text).map_err(message)
+async fn copy_text(state: State<'_, Shared>, id: Uuid) -> Response<()> {
+    let service = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let item = Entry::read(&service.history, id).map_err(message)?;
+        service.copy(&item.text).map_err(message)
+    })
+    .await
+    .map_err(message)?
 }
 #[tauri::command]
 fn remove(state: State<Shared>, id: Uuid) -> Response<()> {
@@ -653,7 +684,6 @@ fn main() {
             keys::edit_shortcut,
             permissions,
             request_permission,
-            wayland_paste,
             autostart,
             quit,
             updates::check_update,
@@ -661,6 +691,7 @@ fn main() {
             download,
             toggle,
             stop_dictation,
+            hud::hud_bounds,
             entries,
             remove,
             copy_text,
@@ -815,6 +846,9 @@ mod tests {
         assert!(old.show_tray && !old.onboarded && !old.copy_after);
         let fresh = Preferences::default();
         assert!(!fresh.copy_after);
+        assert_eq!(old.hud_position, hud::Position::Bottom);
+        assert_eq!(old.hud_actions, hud::Actions::Always);
+        assert!(!old.wayland_paste);
         let saved = Preferences {
             copy_after: true,
             ..fresh

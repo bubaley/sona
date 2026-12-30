@@ -72,7 +72,7 @@ sleep 1
 xdotool windowactivate "$w"
 xdotool mousemove --window "$w" 854 34 click 1
 sleep .8
-xdotool key --delay 100 Tab Tab Tab Tab Return
+xdotool key --delay 100 Tab Tab Tab Tab Tab Return
 sleep .5
 xdotool key --delay 80 ctrl+shift+m
 sleep .4

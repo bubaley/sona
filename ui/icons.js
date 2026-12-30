@@ -1,5 +1,8 @@
 /* exported icons, icon */
 const paths = {
+  insert:'<path d="M5 19 19 5M6 5h13v13" stroke-width="2.2"/>',
+  cursor:'<path d="m4 3 6 17 2.4-7.5L20 10z"/>',
+  pin:'<circle cx="12" cy="10" r="2.4"/><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Z"/>',
   power:'<path d="M12 3v9m-5.8-6a9 9 0 1 0 11.6 0"/>',
   tray:'<rect x="2" y="4" width="20" height="16" rx="4"/><path d="M2 10h20M6 7h1m3 0h1"/>',
   minimize:'<path d="M5 12h14"/>',

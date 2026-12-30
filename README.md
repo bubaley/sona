@@ -77,7 +77,15 @@ Sona checks GitHub Releases on startup, every 15 minutes and when you return to 
 <details>
 <summary><strong>Shortcuts, clipboard and background recording</strong></summary>
 
-A hold lasts at least 350 ms. You can also hover over the recording timer and click × to finish and transcribe. Live captions are provisional. Sona transcribes the full recording when you finish and falls back to the finalized live transcript if the second pass returns nothing.
+A hold lasts at least 350 ms. Live captions are provisional. Sona transcribes the full recording when you finish and falls back to the finalized live transcript if the second pass returns nothing.
+
+In **Settings → Indicator**, choose the bottom (default), top, left or right edge of the display. **Follow** moves with your mouse and pauses when you approach the controls. **At start** stays where the pointer was when recording began. On Linux, precise placement requires a window manager that allows application positioning, such as XWayland.
+
+The timer buttons are always visible by default. Choose **On hover** or **Hidden** to keep just the waveform and timer. Each button finishes the recording and saves it in history.
+
+- **×** saves the recording without pasting or copying.
+- **Copy** puts the transcript on the system clipboard without typing it.
+- **↗** pastes into the focused field without pressing Enter.
 
 Shortcut dictation sends input to the current cursor position. Sona cannot confirm whether the editor accepted it. Elevated Windows apps may reject input. On macOS, Sona sends Command+V without inspecting the target field.
 
@@ -86,7 +94,8 @@ Shortcut dictation sends input to the current cursor position. Sona cannot confi
 On **Wayland**, open **Settings → Dictation**.
 
 - **Shortcut** opens the system shortcut dialog. If GNOME lacks the GlobalShortcuts portal, choose a shortcut in Sona and click **Save** to add a GNOME custom shortcut. This fallback only receives a press, so tap once to start and again to finish. If you already created a manual shortcut for `sona --toggle`, remove that duplicate before assigning the same keys.
-- **Allow pasting** asks the desktop portal for keyboard input only. Approve the keyboard request to allow Ctrl+V until Sona exits or access is revoked. No screen sharing is requested. Clipboard support depends on the compositor and XWayland. If the portal is unavailable, enable **Keep text on the clipboard** and press Ctrl+V, or copy individual transcripts from history.
+- **Enable pasting** saves your preference. Sona requests keyboard access from the desktop portal only when pasting, then closes the session after Ctrl+V. If your desktop supports restoring permission, Sona reuses the portal token after a restart or update. Turning off automatic pasting removes the saved token. You can still use the arrow to request a single paste.
+- **System clipboard** uses `wl-clipboard` when available. The DEB lists it as a dependency. For AppImage on Ubuntu, run `sudo apt install wl-clipboard` and restart Sona. Otherwise Sona tries the available data-control or X11 clipboard. For temporary pastes with `wl-clipboard`, Sona restores plain text or an empty clipboard. It skips pasting over unsupported formats to protect the original data. Use **Copy** or enable **Keep text on the clipboard** if you prefer to replace the contents and paste with Ctrl+V yourself.
 - On other desktops without a shortcut portal, assign `sona --toggle` to a custom keyboard shortcut. For an AppImage use the full path to the AppImage followed by `--toggle`.
 
 Closing the main window leaves the shortcut active and hides the Dock icon on macOS. In **Settings → App**, you can enable launch at login (off by default) and hide the tray icon. Login starts Sona in the background with the microphone off. Open Sona again to restore the window. Quit from Settings or the tray.
@@ -121,6 +130,6 @@ For a local build without an update signing key use `npm run build -- --ci --bun
 
 GitHub Actions checks the workflows with actionlint, runs ESLint and UI tests in Chromium and WebKit, and gates publication on rustfmt, Clippy, tests and native builds on all three platforms. macOS also tests the pasteboard and recognition using a system-generated Russian phrase. The model cache is verified before use. Pull requests do not receive release credentials. Main builds use the repository secret `TAURI_SIGNING_PRIVATE_KEY` and package signed update assets. Each new version publishes once after all platforms pass, with a matching `latest.json`. Bump Cargo.toml, tauri.conf.json, package.json, both lockfiles and local installer definitions together. Refresh the four installer links in this README when releasing a new version. A fork needs its own key pair, public key and release endpoint. Keep the private key outside the checkout.
 
-On macOS, `sh scripts/test-paste.sh` exercises a private pasteboard with synthetic data without sending keystrokes. `sh scripts/test-asr.sh` uses the Milena system voice and FFmpeg to generate fixtures, then exercises the model cache, five formats and live recognition. For a Linux end-to-end test place the release ELF at `dist/sona-linux-x64`, generate those fixtures, build the test image with `docker build --platform linux/amd64 -t sona-tests:bookworm - < tests/linux.Dockerfile`, and run `sh scripts/test-linux.sh`. This test uses Xvfb, a synthetic PulseAudio monitor and a disposable GTK input in a network-isolated container. Additional sessions test the Linux window, the GNOME fallback with disposable settings, and simulated Wayland shortcut and keyboard portals. They do not replace testing on a real Wayland compositor.
+On macOS, `sh scripts/test-paste.sh` exercises a private pasteboard with synthetic data without sending keystrokes. `sh scripts/test-asr.sh` uses the Milena system voice and FFmpeg to generate fixtures, then exercises the model cache, five formats and live recognition. For a Linux end-to-end test place the release ELF at `dist/sona-linux-x64`, generate those fixtures, build the test image with `docker build --platform linux/amd64 -t sona-tests:bookworm - < tests/linux.Dockerfile`, and run `sh scripts/test-linux.sh`. This test uses Xvfb, a synthetic PulseAudio monitor and a disposable GTK input in a network-isolated container. Additional sessions test the Linux window, the GNOME fallback with disposable settings, and a headless Sway compositor with a separate clipboard reader and simulated shortcut and keyboard portals. Portal dialogs and focus behavior still need testing on a physical GNOME desktop.
 
 The vendored TinyASR source is pinned by scripts/vendor.py. Loading credentials is unnecessary. The runtime downloads only the three model files listed in src/model.rs. See vendor/tinyasr/LICENSE and packaging/THIRD-PARTY-NOTICES.txt for upstream notices.

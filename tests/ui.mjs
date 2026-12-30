@@ -27,7 +27,7 @@ try {
       isMaximized:async()=>maximized
     };
     const systemLanguage=location.search==='?english'?'en':'ru';
-    const settings=window.saved={lang:systemLanguage,interface:'system',hotkey:defaultKey,copy_after:false,show_tray:true,onboarded:false};
+    const settings=window.saved={lang:systemLanguage,interface:'system',hotkey:defaultKey,copy_after:false,wayland_paste:false,hud_position:"bottom",hud_actions:"always",show_tray:true,onboarded:false};
     const status={phase:'idle',progress:0,message:''};
     let entries=[];
     window.fire=(evt,payload)=>listeners[evt]?.({payload});
@@ -36,10 +36,11 @@ try {
       window:{getCurrentWindow:()=>native},
       core:{invoke:async(cmd,args)=>{
         calls.push(cmd);
-        if(cmd==='snapshot')return {version:'0.3.4',systemLanguage,defaultKey,tray:true,autostart:false,mic:'granted',settings,status,platform:linux?'linux':'macos',dir:'/tmp/audio',shortcut:!wayland,wayland,gnome:wayland,access};
+        if(cmd==='snapshot')return {version:'0.3.5',systemLanguage,defaultKey,tray:true,autostart:false,mic:'granted',settings,status,platform:linux?'linux':'macos',dir:'/tmp/audio',shortcut:!wayland,wayland,gnome:wayland,access};
+        if(cmd==='stop_dictation')window.lastStop=args;
+        if(cmd==='hud_bounds')window.lastBounds=args;
         if(cmd==='entries')return entries;
         if(cmd==='permissions')return window.testPermissions||{access,mic:'granted'};
-        if(cmd==='wayland_paste')window.testPermissions={access:args.enabled,mic:'granted'};
         if(cmd==='save_settings'&&args.settings.hotkey==='Alt+KeyX')throw 'Сочетание занято или недоступно. Выберите другое.';
         if(cmd==='save_settings')Object.assign(settings,args.settings);
         if(cmd==='autostart')return args.enabled;
@@ -93,7 +94,7 @@ try {
   await page.waitForSelector('#continue:enabled');
   await expectText('#welcome h1','Настроим диктовку');
   assert.ok(await page.evaluate(()=>!calls.includes('request_permission')));
-  await expectText('#version','0.3.4');
+  await expectText('#version','0.3.5');
   await page.evaluate(()=>fire('status',{phase:'loading',progress:45}));
   assert.ok(await page.isDisabled('#continue'));
   await page.evaluate(()=>fire('status',{phase:'failed',message:'Нет сети'}));
@@ -268,6 +269,26 @@ try {
   await page.waitForSelector('article');
   await page.mouse.move(0,0);
   await shot('linux-history');
+  await page.click('#settings');
+  await page.click('#hudTab');
+  await page.mouse.move(0,0);
+  await page.waitForTimeout(200);
+  await shot('indicator');
+  assert.equal(await page.getAttribute('[data-pos=bottom]','aria-pressed'),'true');
+  assert.equal(await page.getAttribute('[data-actions=always]','aria-pressed'),'true');
+  for(const pos of ['top','left','right','cursor','follow','bottom']){
+    await page.click('[data-pos='+pos+']');
+    assert.equal(await page.evaluate(()=>saved.hud_position),pos);
+    assert.equal(await page.locator('#hudPreview').getAttribute('data-placement'),pos);
+    if(pos==='left')await shot('indicator-left');
+  }
+  for(const mode of ['hidden','hover','always']){
+    await page.click('[data-actions='+mode+']');
+    assert.equal(await page.evaluate(()=>saved.hud_actions),mode);
+    assert.equal(await page.isVisible('.previewControls i:first-child'),mode==='always');
+    await page.hover('.previewControls');
+    assert.equal(await page.isVisible('.previewControls i:first-child'),mode!=='hidden');
+  }
   await page.goto(new URL('../ui/index.html?wayland',import.meta.url).href);
   await page.waitForSelector('#continue:enabled');
   assert.match(await page.textContent('#setupHelp'),/GNOME/);
@@ -283,27 +304,54 @@ try {
   await expectText('#allowKeyboard','Отключить вставку');
   assert.ok(await page.isHidden('#accessHint'));
   await page.click('#allowKeyboard');
-  await expectText('#allowKeyboard','Разрешить вставку');
+  await expectText('#allowKeyboard','Включить вставку');
   await page.evaluate(()=>fire('shortcut-status',[true,'Ctrl+Space',false]));
   await page.click('#dictationPrefs .editKey');
   assert.ok(!await page.isVisible('#keyEditor'));
   await page.setViewportSize({width:360,height:140});
   await load('hud');
   await page.mouse.move(0,0);
+  await page.evaluate(()=>fire('hud-layout',{edge:'bottom',actions:'always',epoch:7}));
   await page.evaluate(()=>fire('status',{phase:'starting'}));
+  assert.ok(await page.isVisible('#insert')&&await page.isVisible('#copy')&&await page.isVisible('#stop'));
   assert.ok(await page.isVisible('#signal')&&await page.isHidden('#message'));
   await expectText('#seconds','00:00');
   const normalWidth=(await page.locator('#pill').boundingBox()).width;
   await page.evaluate(()=>{fire('status',{phase:'recording'});fire('meter',[11,.9,'Встреча в пятницу в офисе. Пожалуйста, напомни мне взять с собой все документы. Привет, проверка записи. Давай встретимся завтра в 5 часов вечера.']);});
   await page.waitForTimeout(250);await shot('hud');
   await expectText('#seconds','00:11');
+  for(const edge of ['top','left','right','bottom']){
+    await page.evaluate(edge=>fire('hud-layout',{edge,actions:'always',epoch:7}),edge);
+    await page.waitForTimeout(200);
+    await shot('hud-'+edge);
+    const pill=await page.locator('#pill').boundingBox();
+    const caption=await page.locator('#caption').boundingBox();
+    const {bounds}=await page.evaluate(()=>window.lastBounds);
+    for(const box of [pill,caption,bounds])assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=360&&box.y+box.height<=140);
+    assert.ok(Math.abs(bounds.x-pill.x)<1 && Math.abs(bounds.y-pill.y)<1);
+    if(edge==='top')assert.ok(pill.y+pill.height<caption.y);
+    if(edge==='bottom')assert.ok(caption.y+caption.height<pill.y);
+    if(edge==='left')assert.ok(pill.x+pill.width<caption.x);
+    if(edge==='right')assert.ok(caption.x+caption.width<pill.x);
+  }
+  for(const action of ['history','copy','insert']){
+    await page.click('[data-action='+action+']');
+    assert.deepEqual(await page.evaluate(()=>window.lastStop),{epoch:7,action});
+  }
+  await page.mouse.move(0,0);
+  await page.evaluate(()=>fire('hud-layout',{edge:'bottom',actions:'hidden',epoch:8}));
+  assert.equal(await page.locator('#signal button:visible').count(),0);
+  assert.equal(await page.evaluate(()=>window.lastBounds.bounds.width),0);
+  await page.evaluate(()=>fire('hud-layout',{edge:'bottom',actions:'hover',epoch:9}));
+  await page.waitForTimeout(300);
+  const compactWidth=(await page.locator('#pill').boundingBox()).width;
   await page.hover('#seconds');
   await page.waitForTimeout(300);
   await shot('hud-stop');
   const wider=(await page.locator('#pill').boundingBox()).width;
-  assert.ok(wider>normalWidth+14&&wider<normalWidth+40);
+  assert.ok(wider>compactWidth+65&&Math.abs(wider-normalWidth)<1);
   await page.click('#stop');
-  assert.equal(await page.evaluate(()=>calls.filter(s=>s==='stop_dictation').length),1);
+  assert.deepEqual(await page.evaluate(()=>window.lastStop),{epoch:9,action:'history'});
   assert.ok(await page.evaluate(()=>!calls.includes('toggle')));
   await page.mouse.move(0,0);
   assert.ok(await page.evaluate(()=>document.querySelector('#words').clientHeight<=54 && document.querySelector('#words').scrollTop>0));

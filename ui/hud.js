@@ -3,12 +3,35 @@ const {listen}=window.__TAURI__.event;
 const bars=Array.from({length:15},()=>{
   const bar=document.createElement('i');$('#bars').append(bar);return bar;
 });
-let phase;
-$('#stop').onclick=async()=>{
-  const stop=$('#stop');
-  stop.disabled=true;
-  try{await window.__TAURI__.core.invoke('stop_dictation')}
-  finally{stop.disabled=false}
+icons(document);
+let phase,epoch=0,lastBounds='';
+const invoke=window.__TAURI__.core.invoke;
+function measure(){
+  if(!epoch)return;
+  const live=phase==='starting'||phase==='recording';
+  const r=$('#pill').getBoundingClientRect();
+  const bounds=live&&document.body.dataset.actions!=='hidden'
+    ?{x:Math.floor(r.x),y:Math.floor(r.y),width:Math.ceil(r.right)-Math.floor(r.x),height:Math.ceil(r.bottom)-Math.floor(r.y)}
+    :{x:0,y:0,width:0,height:0};
+  const key=JSON.stringify([epoch,bounds]);
+  if(key===lastBounds)return;
+  lastBounds=key;
+  invoke('hud_bounds',{epoch,bounds});
+}
+new ResizeObserver(measure).observe($('#pill'));
+function layout(data){
+  if(!data||data.epoch<epoch)return;
+  epoch=data.epoch;
+  document.body.dataset.edge=data.edge;
+  document.body.dataset.actions=data.actions;
+  document.body.classList.toggle('side',data.edge==='left'||data.edge==='right');
+  measure();
+}
+const actions=document.querySelectorAll('#signal button');
+for(const button of actions)button.onclick=async()=>{
+  for(const b of actions)b.disabled=true;
+  try{await invoke('stop_dictation',{action:button.dataset.action,epoch});}
+  finally{for(const b of actions)b.disabled=false;}
 };
 function renderStatus(s) {
   phase=s.phase;
@@ -23,6 +46,7 @@ function renderStatus(s) {
   }
   $('#message').classList.toggle('copied',phase==='idle'&&s.message.startsWith('Текст скопирован'));
   $('#message').textContent=live?'':t(phase==='idle'?s.message:'Распознаю…');
+  measure();
 }
 function meter([duration,level,caption]){
   if(phase!=='recording')return;
@@ -40,8 +64,9 @@ function meter([duration,level,caption]){
     v.style.height=(3+level*(2+weights[i]*14)*rhythm)+'px';
   });
 }
-Promise.all([listen('interface',e=>setLocale(e.payload)),listen('status',e=>renderStatus(e.payload)),listen('meter',e=>meter(e.payload))])
+Promise.all([listen('hud-layout',e=>layout(e.payload)),listen('interface',e=>setLocale(e.payload)),listen('status',e=>renderStatus(e.payload)),listen('meter',e=>meter(e.payload))])
   .then(()=>window.__TAURI__.core.invoke('snapshot')).then(s=>{
     setLocale(s.settings.interface==='system'?s.systemLanguage:s.settings.interface);
+    layout(s.layout);
     renderStatus(s.status);
   }).then(()=>window.__TAURI__.core.invoke('mounted'));

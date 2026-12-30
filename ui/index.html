@@ -81,7 +81,7 @@
 <div role="status" id="toast" hidden></div>
 <dialog id="prefs">
   <div class="row"><h2 tabindex="-1" autofocus>Настройки</h2><button class="icon dismiss" title="Закрыть"><i data-icon="close"></i></button></div>
-  <div class="switcher"><button id="dictationTab" aria-pressed="true">Диктовка</button><button id="appTab" aria-pressed="false">Приложение</button></div>
+  <div class="switcher"><button id="dictationTab" aria-pressed="true">Диктовка</button><button id="hudTab" aria-pressed="false">Индикатор</button><button id="appTab" aria-pressed="false">Приложение</button></div>
   <div id="dictationPrefs">
     <section class="shortcutCard">
       <div class="row"><b><i data-icon="keyboard"></i>Сочетание клавиш</b>
@@ -108,6 +108,36 @@
     </section>
     <section><label class="row"><b><i data-icon="copy"></i>Оставлять текст в буфере обмена</b><input type="checkbox" id="keepCopy"></label>
       <p id="copyHelp"></p>
+      <p id="clipboardHint" hidden>Если другие приложения не видят текст, установите wl-clipboard. В Ubuntu выполните в терминале sudo apt install wl-clipboard и перезапустите Sona.</p>
+    </section>
+  </div>
+  <div id="hudPrefs" hidden>
+    <div id="hudPreview" aria-hidden="true">
+      <div class="demo">
+        <span class="sample">Встретимся завтра в пять</span>
+        <span class="previewControls"><i data-icon="close"></i><span class="wave"></span><span>00:12</span><i data-icon="copy"></i><i data-icon="insert"></i></span>
+      </div>
+    </div>
+    <section>
+      <b><i data-icon="tray"></i>Положение на экране</b>
+      <div class="positions" role="group" aria-label="Положение на экране">
+        <button data-pos="bottom"><i></i>Снизу</button>
+        <button data-pos="top"><i></i>Сверху</button>
+        <button data-pos="left"><i></i>Слева</button>
+        <button data-pos="right"><i></i>Справа</button>
+        <button data-pos="follow"><i data-icon="cursor"></i>За мышью</button>
+        <button data-pos="cursor"><i data-icon="pin"></i>У курсора</button>
+      </div>
+      <p id="positionHelp"></p>
+    </section>
+    <section>
+      <b><i data-icon="audio"></i>Кнопки во время записи</b>
+      <div class="switcher" role="group" aria-label="Кнопки во время записи">
+        <button data-actions="always">Всегда</button>
+        <button data-actions="hover">При наведении</button>
+        <button data-actions="hidden">Скрыты</button>
+      </div>
+      <p id="actionHelp"></p>
     </section>
   </div>
   <div id="appPrefs" hidden>

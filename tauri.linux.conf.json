@@ -1,4 +1,5 @@
 {
+  "bundle": { "linux": { "deb": { "depends": ["wl-clipboard"] } } },
   "app": {
     "windows": [
       {

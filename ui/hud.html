@@ -4,15 +4,17 @@
   <meta charset="utf-8">
   <link rel="stylesheet" href="hud.css">
   <script defer src="i18n.js"></script>
+  <script defer src="icons.js"></script>
   <script defer src="hud.js"></script>
 </head>
 <body>
   <div id="caption" hidden><div id="words"></div></div>
   <div id="pill">
-    <div id="signal"><div id="bars"></div><span id="seconds">00:00</span>
-      <button id="stop" title="Завершить запись" type="button">
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m2 2 8 8m0-8-8 8"/></svg>
-      </button>
+    <div id="signal">
+      <button id="stop" data-action="history" title="Остановить и сохранить в историю" type="button"><i data-icon="close"></i></button>
+      <div id="bars"></div><span id="seconds">00:00</span>
+      <button id="copy" data-action="copy" title="Остановить и скопировать" type="button"><i data-icon="copy"></i></button>
+      <button id="insert" data-action="insert" title="Остановить и вставить" type="button"><i data-icon="insert"></i></button>
     </div>
     <div id="message" role="status" hidden></div>
   </div>

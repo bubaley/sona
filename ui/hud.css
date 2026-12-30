@@ -15,14 +15,33 @@ body{
 #caption{border-radius:15px;max-width:324px;padding:8px 13px;animation:arrive .16s ease both}
 #words{white-space:pre-wrap;overflow-wrap:anywhere;max-height:54px;overflow:hidden;text-align:center;letter-spacing:-.08px}
 #pill,#signal,#bars,#message{display:flex;align-items:center;justify-content:center}
-#pill{min-height:33px;padding:0 13px;border-radius:20px;max-width:334px;font-size:12px;font-weight:500;line-height:16px}
-#signal{font-variant-numeric:tabular-nums}
-#seconds{margin-left:10px}
-#stop{width:0;height:24px;padding:0;border:0;border-radius:50%;background:#ffffff16;color:#eee;cursor:pointer;opacity:0;display:grid;place-items:center;overflow:hidden;transition:width .18s ease,margin .18s ease,opacity .14s,background .14s}
-#pill:hover #stop,#pill:focus-within #stop{width:24px;margin:0 -8px 0 9px;opacity:1}
-#stop:hover{background:#ffffff38}
-#stop:active{background:#ffffff50}
-#seconds{color:#c3c3c9;letter-spacing:.1px}
+#pill{min-height:36px;padding:5px 6px;border-radius:22px;max-width:334px;font-size:12px;font-weight:500;line-height:16px}
+#signal{font-variant-numeric:tabular-nums;gap:0}
+#seconds{color:#c3c3c9;letter-spacing:.1px;margin:0 10px 0 5px}
+button{display:grid;place-items:center;cursor:pointer;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:none;color:#c5c5ce;overflow:hidden;transition:opacity .15s,background .15s,width .18s,margin .18s}
+button i,button svg{display:block;width:16px;height:16px}
+button:hover{background:#ffffff21;color:white}
+button:active{background:#ffffff40}
+#insert{margin-left:5px;background:#fafafa;color:#161619}
+#insert:hover{background:#ddd}
+#insert:active{background:#aaa}
+body[data-actions=hidden] button{display:none}
+body[data-actions=hover] #pill:not(:hover):not(:focus-within) button{width:0;opacity:0;margin:0;pointer-events:none}
+#bars{margin:0 6px}
+#message{margin:0 7px}
+body[data-edge=top]{flex-direction:column-reverse;justify-content:flex-end;padding:12px 10px 0}
+body.side{flex-direction:row;padding:0 12px}
+body[data-edge=left]{flex-direction:row-reverse}
+.side #signal{display:grid;grid-template-columns:repeat(3,26px);gap:0 5px;justify-items:center}
+.side #bars,.side #seconds{grid-column:1/4;margin:0}
+.side #bars{grid-row:1}
+.side #seconds{grid-row:2;margin:3px 0}
+.side #pill{border-radius:18px;padding:8px}
+.side #insert{margin:0}
+.side #caption{max-width:222px;min-width:0}
+.side #words{text-align:left}
+.side button{transition:height .18s,opacity .15s,background .15s}
+body.side[data-actions=hover] #pill:not(:hover):not(:focus-within) button{height:0}
 #message{gap:7px;text-align:center;overflow-wrap:anywhere;padding:6px 0;animation:arrive .16s ease both}
 #message.copied{color:#e0e0e4}
 #message.copied:before{content:"";box-sizing:border-box;width:10px;height:6px;border:solid #eee;border-width:0 0 1.65px 1.65px;transform:translateY(-1px) rotate(-45deg)}

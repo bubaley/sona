@@ -19,6 +19,15 @@ cp -R /fixtures/models "$dir"/
 cp /out/sona-linux-x64 "$HOME/sona"
 chmod +x "$HOME/sona"
 ldd ./sona | grep 'not found' && exit 1 || true
+if command -v sway >/dev/null;then
+  echo 'output * resolution 1280x720' > /tmp/sway.conf
+  WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway --unsupported-gpu -c /tmp/sway.conf >/tmp/sway.log 2>&1 &
+  sleep 1
+  export WAYLAND_DISPLAY="$(ls "$XDG_RUNTIME_DIR" | grep -E '^wayland-[0-9]+$' | head -1)"
+  test -n "$WAYLAND_DISPLAY" || { cat /tmp/sway.log;exit 4; }
+  printf 'wayland-before' | wl-copy --type 'text/plain;charset=utf-8'
+  wl-paste -n | grep wayland-before
+fi
 cc /fixtures/mock-portal.c -o portal $(pkg-config --cflags --libs gio-2.0)
 ./portal > /tmp/portal.log &
 trap 'cat /tmp/portal.log' EXIT
@@ -38,9 +47,12 @@ sleep .8
 xdotool windowactivate "$w"
 xdotool mousemove --window "$w" 854 34 click 1
 sleep .8
-xdotool key --delay 100 Tab Tab Tab Tab Tab Return
+xdotool key --delay 100 Tab Tab Tab Tab Tab Tab Return
 sleep 1
-grep 'Call Start' /tmp/portal.log
+grep -q '"wayland_paste":true' "$dir/settings.json"
+if grep -q 'Call Start' /tmp/portal.log;then exit 5;fi
+test -z "$(pactl list short source-outputs)"
+echo -n test-keyboard-old > "$dir/keyboard.restore"
 xdotool key Escape
 sleep .3
 xdotool mousemove --window "$w" 29 34 click 1
@@ -50,15 +62,39 @@ for n in $(seq 1 35); do
   sleep .5
 done
 sleep 1
+test -n "$(pactl list short source-outputs)"
 paplay /fixtures/voice.wav
 for n in $(seq 1 50);do
   if grep -q 'Keyboard 29 0' /tmp/portal.log;then break;fi
   sleep .5
 done
 sleep 1
+test -z "$(pactl list short source-outputs)"
+test "$(grep -c 'Call Close' /tmp/portal.log)" = 1
+grep 'Call SelectDevices.*test-keyboard-old' /tmp/portal.log
+test "$(cat "$dir/keyboard.restore")" = test-keyboard-next
+test "$(stat -c %a "$dir/keyboard.restore")" = 600
 grep -q 'завтра' "$dir"/history/*.json
 test "$(find "$dir/history" -name '*.json'|wc -l)" -eq 1
 test "$(grep Keyboard /tmp/portal.log | cut -d' ' -f2- | tr '\n' ' ')" = "29 1 47 1 47 0 29 0 "
 xclip -o -selection clipboard | grep clipboard-before
+if test -n "${WAYLAND_DISPLAY:-}";then
+  wl-paste -n | grep wayland-before
+  grep -q 'Client read transcript' /tmp/portal.log
+fi
 if xdotool search --onlyvisible --name '^Sona$';then exit 3;fi
+# A normal history copy must outlive the 450 ms temporary-paste window.
+GDK_BACKEND=x11 ./sona
+sleep 1
+xdotool windowactivate "$w"
+xdotool mousemove --window "$w" 756 309 sleep .3 click 1
+sleep 1
+if test -n "${WAYLAND_DISPLAY:-}";then
+  wl-paste -n | grep 'завтра'
+  xclip -o -selection clipboard | grep clipboard-before
+else
+  xclip -o -selection clipboard | grep 'завтра'
+fi
+test "$(grep -c 'Call Start' /tmp/portal.log)" = 1
+test -z "$(pactl list short source-outputs)"
 echo 'Wayland keyboard-only access, repeat, transcript, Ctrl+V, clipboard and focus OK'

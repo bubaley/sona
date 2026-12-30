@@ -44,11 +44,12 @@ function permissions(){
   $('#waylandPaste').hidden=!wayland;
   if(wayland){
     $('#permission').hidden=$('#pasteHelp').hidden=true;
-    $('#pasteNote').textContent=t('Разрешите ввод с клавиатуры для Ctrl+V');
-    $('#allowKeyboard').textContent=hasAccess?t('Отключить вставку'):t('Разрешить вставку');
+    $('#pasteNote').textContent=t('При вставке система может запросить доступ к клавиатуре');
+    $('#allowKeyboard').textContent=hasAccess?t('Отключить вставку'):t('Включить вставку');
+    $('#allowPaste').textContent=t('Включить');
     $('#waylandInfo').textContent=hasAccess
-      ?t('После диктовки Sona нажмёт Ctrl+V. Разрешение действует до выхода из Sona или отключения доступа.')
-      :t('Нажмите «Разрешить вставку» и подтвердите управление клавиатурой в системном окне. Sona запросит только ввод для Ctrl+V, без передачи экрана.');
+      ?t('При вставке подтвердите доступ к клавиатуре, если попросит система. После Ctrl+V Sona сразу завершит сеанс.')
+      :t('Sona запросит доступ к клавиатуре только при вставке. Можно просто копировать текст и вставлять вручную.');
     $('#accessHint').hidden=hasAccess||preferences.copy_after;
     $('#accessHint span').textContent=t('Настройте вставку текста в Wayland');
     $('#accessHint button').textContent=t('Настройки');
@@ -208,7 +209,22 @@ function localize(){
     historyView();
   }
 }
+function indicatorSettings(){
+  const {hud_position:position,hud_actions:actions}=preferences;
+  for(const btn of document.querySelectorAll('[data-pos]'))btn.setAttribute('aria-pressed',String(btn.dataset.pos===position));
+  for(const btn of document.querySelectorAll('[data-actions]'))btn.setAttribute('aria-pressed',String(btn.dataset.actions===actions));
+  const demo=$('#hudPreview');
+  demo.dataset.placement=position;
+  demo.dataset.mode=actions;
+  $('#positionHelp').textContent=position==='follow'?t('Движется за мышью. Замирает, пока вы выбираете действие.'):
+    position==='cursor'?t('Остаётся там, где была мышь в начале записи.'):t('На экране, где была мышь в начале записи.');
+  $('#actionHelp').textContent=actions==='hidden'?t('Остановить запись можно сочетанием клавиш или в Sona.'):
+    actions==='hover'?t('Наведите мышь на таймер. Попробуйте на примере выше.'):
+      t('× — оставить в истории, ⧉ — скопировать, ↗ — вставить без Enter.');
+}
 function settings(){
+  indicatorSettings();
+  if(wayland)hasAccess=preferences.wayland_paste;
   drawKeys();
   $('#lang').value=preferences.lang;
   $('.interface').value=preferences.interface;
@@ -219,7 +235,7 @@ function settings(){
   $('#keepCopy').checked=preferences.copy_after;
   $('#tray').checked=preferences.show_tray;
   $('#copyHelp').textContent=preferences.copy_after
-    ?t('После каждой диктовки текст останется в буфере обмена. Импорт файлов его не меняет.')
+    ?t('Текст останется в системном буфере обмена. Его можно вставить в другое приложение.')
     :wayland&&!hasAccess?t('Без разрешения включите копирование и нажимайте Ctrl+V. Или копируйте нужный текст из истории.'):system==='windows'?t('Sona отправит текст без копирования. Скопировать его можно из истории.'):
       t('После вставки Sona восстановит буфер. Копия останется в истории.');
   $('#welcome').hidden=preferences.onboarded;
@@ -246,11 +262,11 @@ function save(change) {
   });
   return pending;
 }
-function showPrefs(appTab=false) {
-  $('#appPrefs').hidden=!appTab;
-  $('#dictationPrefs').hidden=appTab;
-  $('#appTab').setAttribute('aria-pressed',String(appTab));
-  $('#dictationTab').setAttribute('aria-pressed',String(!appTab));
+function showPrefs(tab='dictation') {
+  for(const name of ['dictation','hud','app']){
+    $('#'+name+'Prefs').hidden=name!==tab;
+    $('#'+name+'Tab').setAttribute('aria-pressed',String(name===tab));
+  }
   $('#prefsError').hidden=true;
   if(!$('#prefs').open)$('#prefs').showModal();
   notify('');
@@ -259,9 +275,8 @@ function showPrefs(appTab=false) {
 async function checkPermissions(){
   const state=await act('permissions');
   if(state){
-    const changed=hasAccess!==state.access;
-    hasAccess=state.access;mic=state.mic;
-    if(wayland&&changed)settings();else permissions();
+    if(!wayland)hasAccess=state.access;
+    mic=state.mic;permissions();
   }
 }
 async function request(microphone) {
@@ -302,6 +317,7 @@ async function install(){
 }
 function bindSettings(initial){
   $('#version').textContent=initial.version;
+  $('#clipboardHint').hidden=!initial.needsClipboard;
   $('#about').textContent='Sona '+initial.version;
   $('#autostart').checked=initial.autostart===true;
   $('#autostart').disabled=initial.autostart==null;
@@ -319,8 +335,11 @@ function bindSettings(initial){
   $('#lang').onchange=e=>save({lang:e.target.value});
   $('#keepCopy').onchange=e=>save({copy_after:e.target.checked});
   $('#settings').onclick=$('#dictationTab').onclick=()=>showPrefs();
-  $('#appTab').onclick=$('#engine').onclick=()=>showPrefs(true);
-  $('#upgrade button').onclick=()=>{showPrefs(true);$('#checkUpdate').scrollIntoView({block:'nearest'});};
+  $('#hudTab').onclick=()=>showPrefs('hud');
+  for(const btn of document.querySelectorAll('[data-pos]'))btn.onclick=()=>save({hud_position:btn.dataset.pos});
+  for(const btn of document.querySelectorAll('[data-actions]'))btn.onclick=()=>save({hud_actions:btn.dataset.actions});
+  $('#appTab').onclick=$('#engine').onclick=()=>showPrefs('app');
+  $('#upgrade button').onclick=()=>{showPrefs('app');$('#checkUpdate').scrollIntoView({block:'nearest'});};
   $('#checkUpdate').onclick=install;
   $('#quit').onclick=()=>{ $('#prefs').close();act('quit'); };
   async function keyboardAccess(){
@@ -328,7 +347,7 @@ function bindSettings(initial){
     if(btn.disabled)return;
     btn.disabled=$('#allowPaste').disabled=true;
     $('#prefsError').hidden=true;
-    try{await act('wayland_paste',{enabled:!hasAccess});await checkPermissions();}
+    try{await save({wayland_paste:!hasAccess});}
     finally{btn.disabled=false;$('#allowPaste').disabled=phase!=='idle';}
   }
   $('#allowKeyboard').onclick=keyboardAccess;
@@ -349,7 +368,7 @@ function bindSettings(initial){
   };
   window.addEventListener('focus',refresh);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
-  if(system==='macos'||wayland)setInterval(()=>{
+  if(system==='macos')setInterval(()=>{
     if(!document.hidden&&(!preferences.onboarded||$('#prefs').open||!$('#accessHint').hidden))checkPermissions();
   },3000);
   checkUpdates();
@@ -572,7 +591,6 @@ async function start(){
     listen('meter',e=>meter(e.payload)),
     listen('history-changed',()=>load(true)),
     listen('update-progress',e=>$('#updateInfo').textContent=t('Скачиваю обновление · ')+e.payload+'%'),
-    listen('paste-revoked',checkPermissions),
     listen('shortcut-status',e=>{[shortcut,keyLabel,gnome]=e.payload;drawKeys();}),
     listen('notice',e=>notify(e.payload)),
     listen('dragging',e=>$('#drop').hidden=!e.payload)

@@ -21,7 +21,7 @@ echo '{"lang":"ru","show_tray":false,"onboarded":true}' > "$dir/settings.json"
 for mode in tap hold; do
 if test "$mode" = hold; then
   export SONA_TEST_CUSTOM=1
-  echo '{"lang":"ru","show_tray":false,"onboarded":true,"hotkey":"Ctrl+Shift+KeyD","interface":"en"}' > "$dir/settings.json"
+  echo '{"lang":"ru","show_tray":false,"onboarded":true,"hotkey":"Ctrl+Shift+KeyD","interface":"en","copy_after":true,"hud_position":"left"}' > "$dir/settings.json"
 fi
 : > "$dir/status.json"
 ./sona --background &
@@ -48,7 +48,12 @@ wait "$receiver" || { ls -al "$dir/history"; cat "$dir"/history/*.json; exit 1; 
 cat "$dir"/history/*.json
 echo
 sleep 1
-xclip -o -selection clipboard | grep 'clipboard-before-dictation'
+if test "$mode" = hold; then
+  xclip -o -selection clipboard | grep 'завтра'
+else
+  xclip -o -selection clipboard | grep 'clipboard-before-dictation'
+fi
+test -z "$(pactl list short source-outputs)"
 kill -0 "$pid"
 kill "$pid"
 wait "$pid" || true

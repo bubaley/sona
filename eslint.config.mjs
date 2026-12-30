@@ -15,7 +15,7 @@ export default [
     languageOptions: { globals: { t: 'readonly', setLocale: 'readonly' } },
   },
   {
-    files: ['ui/main.js'],
+    files: ['ui/main.js','ui/hud.js'],
     languageOptions: { globals: { icons: 'readonly', icon: 'readonly' } },
   },
   {

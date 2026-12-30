@@ -259,3 +259,35 @@ body.linux:not(.maximized){border-radius:16px;box-shadow:inset 0 0 0 1px #ffffff
 #defaultKey:hover{color:white}
 
 #waylandPaste button{margin:12px 0 0 26px;font-size:12px}
+
+/* Recording indicator */
+#hudPreview{position:relative;height:155px;margin-bottom:10px;border-radius:15px;overflow:hidden;background:radial-gradient(ellipse at 50% 140%,#38383d55,transparent 70%),radial-gradient(#ffffff12 .8px,transparent 1px) 0 0/14px 14px,#101012;border:1px solid #ffffff0f}
+.demo{position:absolute;inset:14px;display:flex;align-items:center;justify-content:flex-end;flex-direction:column;gap:7px;pointer-events:none}
+.demo .sample,.demo .previewControls{display:flex;align-items:center;justify-content:center;gap:9px;color:#c5c5ce;font-size:12px;padding:8px 13px;border-radius:13px;border:1px solid #ffffff24;background:linear-gradient(170deg,#28282b,#19191c);box-shadow:0 3px 12px #0004}
+.demo .previewControls{border-radius:20px;min-height:38px;pointer-events:auto;font-variant-numeric:tabular-nums;padding:5px 7px 5px 11px}
+.demo i{width:16px;height:16px}
+.demo i[data-icon=insert]{background:white;color:black;border-radius:50%;width:25px;height:25px;padding:5px}
+.demo .wave{width:65px;height:18px;background:repeating-linear-gradient(90deg,#eee 0 2.5px,transparent 2.5px 4.5px);clip-path:polygon(0 40%,12% 25%,20% 39%,32% 5%,48% 35%,60% 0,77% 40%,90% 26%,100% 44%,100% 56%,90% 74%,77% 60%,60% 100%,48% 65%,32% 95%,20% 61%,12% 75%,0 60%)}
+#hudPreview[data-placement=top] .demo{flex-direction:column-reverse}
+#hudPreview:is([data-placement=left],[data-placement=right]) .demo{flex-direction:row}
+#hudPreview[data-placement=left] .demo{flex-direction:row-reverse}
+#hudPreview:is([data-placement=left],[data-placement=right]) .previewControls{display:grid;grid-template-columns:repeat(3,26px);gap:3px 5px;justify-items:center;border-radius:18px;padding:8px}
+#hudPreview:is([data-placement=left],[data-placement=right]) .previewControls span{grid-column:1/4;grid-row:1}
+#hudPreview:is([data-placement=left],[data-placement=right]) .previewControls span+span{grid-row:2}
+#hudPreview:is([data-placement=follow],[data-placement=cursor]) .demo{flex-direction:column-reverse;justify-content:center;transform:translate(25px,14px)}
+#hudPreview:is([data-placement=follow],[data-placement=cursor]) .demo:after{content:"";width:13px;height:18px;background:white;clip-path:polygon(0 0,100% 62%,51% 62%,19% 100%);transform:translateX(-22px)}
+#hudPreview[data-mode=hidden] i,#hudPreview[data-mode=hover] .previewControls:not(:hover) i{display:none}
+.positions{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:12px 0 8px}
+#hudPrefs .positions button{flex-direction:column;border:1px solid transparent;border-radius:10px;font-size:11px;gap:7px;height:61px}
+.positions button:hover{background:#2c2c30;color:#eee}
+.positions button[aria-pressed=false]{color:#aaaab1;background:#19191c}
+.positions button[aria-pressed=true]{background:#fafafa;color:#151518}
+.positions i{width:21px;height:21px}
+.positions i:empty{border:1.5px solid currentColor;width:27px;height:19px;border-radius:5px;display:grid;place-items:end center;padding:2px}
+.positions i:empty:after{content:"";width:11px;height:3px;background:currentColor;border-radius:3px}
+[data-pos=top] i:empty{align-items:start}
+[data-pos=left] i:empty{place-items:center start}
+[data-pos=right] i:empty{place-items:center end}
+.positions :is([data-pos=left],[data-pos=right]) i:empty:after{height:9px;width:3px}
+#prefs #hudPrefs p{margin:0;min-height:19px}
+#prefs #hudPrefs .switcher{font-size:13px}

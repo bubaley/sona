@@ -46,7 +46,7 @@ sleep 1
 xdotool windowactivate "$w"
 xdotool mousemove --window "$w" 854 34 click 1
 sleep .8
-xdotool key --delay 100 Tab Tab Tab Tab Return
+xdotool key --delay 100 Tab Tab Tab Tab Tab Return
 sleep .6
 xdotool key --delay 80 ctrl+shift+m
 sleep .5
@@ -73,7 +73,7 @@ sleep 1
 if xdotool search --onlyvisible --name '^Sona$';then exit 3;fi
 hud=$(xdotool search --onlyvisible --name 'Диктовка' |head -1)
 xdotool getwindowgeometry "$hud"
-xdotool mousemove --window "$hud" 197 110 sleep .6 mousemove --window "$hud" 244 111 sleep .2 click 1
+xdotool mousemove --window "$hud" 197 110 sleep .6 mousemove --window "$hud" 85 108 sleep .2 click 1
 sleep 4
 grep -q 'завтра' "$dir"/history/*.json
 test "$(find "$dir/history" -name '*.json'|wc -l)" -eq 1
