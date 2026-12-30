@@ -69,12 +69,17 @@ try {
   await shot('welcome');
   assert.equal(await page.getAttribute('#setupRefresh','aria-label'),'Check permissions');
   const refreshAccess=async(selector,access,mic)=>{
-    const before=await page.evaluate(state=>{
-      window.testPermissions=state;
-      return calls.filter(c=>c==='permissions').length;
+    const button=page.locator(selector);
+    // Reveal the new OS state on the click itself. A background poll can
+    // otherwise dismiss the permission banner while WebKit waits to click it.
+    await button.evaluate((el,state)=>{
+      el.addEventListener('click',()=>{
+        window.testPermissions=state;
+        window.permissionsBeforeClick=calls.filter(c=>c==='permissions').length;
+      },{capture:true,once:true});
     },{access,mic});
-    await page.click(selector);
-    assert.ok(await page.evaluate(()=>calls.filter(c=>c==='permissions').length)>before);
+    await button.click();
+    assert.ok(await page.evaluate(()=>calls.filter(c=>c==='permissions').length>window.permissionsBeforeClick));
     assert.ok(await page.evaluate(()=>!calls.includes('request_permission')));
   };
   await refreshAccess('#setupRefresh',true,'granted');
