@@ -121,6 +121,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.4",
  "serde",
+ "serde_repr",
  "tokio",
  "zbus 6.11.1",
 ]
@@ -3833,7 +3834,7 @@ dependencies = [
 
 [[package]]
 name = "sona"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "anyhow",
  "arboard",
@@ -3842,6 +3843,7 @@ dependencies = [
  "cpal",
  "flate2",
  "futures-util",
+ "gtk",
  "hound",
  "opus-decoder",
  "reqwest 0.12.28",

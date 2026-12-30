@@ -5,10 +5,14 @@ mod delivery;
 mod updates;
 use tauri_plugin_autostart::ManagerExt;
 mod gesture;
+#[cfg(target_os = "linux")]
+mod gnome;
 mod history;
 mod keys;
 mod model;
 mod platform;
+#[cfg(target_os = "linux")]
+mod wayland;
 
 use anyhow::{Context, Result, anyhow, ensure};
 use history::Entry;
@@ -175,6 +179,11 @@ impl Service {
                 Ok(models) => {
                     let _ = this.model.set(models);
                     this.report(&app, Status::new("idle"));
+                    if std::env::args_os().any(|a| a == "--toggle")
+                        && this.epoch.load(Ordering::SeqCst) == 0
+                    {
+                        keys::external_toggle(&app);
+                    }
                 }
                 Err(err) => this.report(
                     &app,
@@ -242,7 +251,7 @@ impl Service {
             let _ = app.emit("status", s.clone());
         }
         if mic {
-            platform::show_hud(app);
+            platform::show_hud(app, epoch);
         } else if let Some(hud) = app.get_webview_window("hud") {
             let _ = hud.hide();
         }
@@ -407,6 +416,7 @@ fn snapshot(app: AppHandle, state: State<Shared>) -> serde_json::Value {
     serde_json::json!({"status":state.status.lock().unwrap().clone(),"settings":state.prefs.lock().unwrap().clone(),
         "version":app.package_info().version.to_string(),"autostart":app.autolaunch().is_enabled().ok(),
         "systemLanguage":system_languages().0,
+        "gnome":state.keys.gnome.load(Ordering::Relaxed),
         "defaultKey":keys::default_key(),"wayland":keys::wayland(),"keyLabel":state.keys.label.lock().unwrap().clone(),
         "tray":app.tray_by_id("sona").is_some(),"mic":platform::mic_state(),
         "shortcut":state.shortcut.load(Ordering::Relaxed),"access":platform::access(false),"platform":std::env::consts::OS,"dir":state.history})
@@ -472,6 +482,17 @@ fn permissions() -> serde_json::Value {
     serde_json::json!({"access":platform::access(false),"mic":platform::mic_state()})
 }
 #[tauri::command]
+async fn wayland_paste(app: AppHandle, enabled: bool) -> Response<()> {
+    #[cfg(target_os = "linux")]
+    if keys::wayland() {
+        return wayland::set_access(app, enabled).await.map_err(|_| {
+            "Нет доступа к клавиатуре. Включите копирование и вставляйте текст через Ctrl+V.".into()
+        });
+    }
+    let _ = (app, enabled);
+    Err("Wayland only".into())
+}
+#[tauri::command]
 async fn request_permission(app: AppHandle, mic: bool) -> Response<()> {
     #[cfg(target_os = "macos")]
     {
@@ -510,6 +531,11 @@ fn quit(app: AppHandle) {
 #[tauri::command]
 fn download(app: AppHandle, state: State<Shared>) {
     state.prepare(&app);
+}
+#[tauri::command]
+fn stop_dictation(app: AppHandle, state: State<Shared>) {
+    // A delayed click after a keyboard release must never start another capture.
+    state.release(&app, state.epoch.load(Ordering::SeqCst));
 }
 #[tauri::command]
 fn toggle(app: AppHandle, state: State<Shared>) -> Response<()> {
@@ -588,7 +614,6 @@ fn shortcut(app: &AppHandle) -> Option<u64> {
     {
         Ok(started) => started,
         Err(err) => {
-            reveal(app);
             let _ = app.emit("notice", err);
             None
         }
@@ -596,10 +621,20 @@ fn shortcut(app: &AppHandle) -> Option<u64> {
 }
 
 fn main() {
+    // GNOME does not let a native Wayland toplevel choose its position. Prefer
+    // XWayland for the non-activating HUD when present. Input still uses portals.
+    #[cfg(target_os = "linux")]
+    if keys::wayland()
+        && gnome::desktop()
+        && std::env::var_os("DISPLAY").is_some()
+        && std::env::var_os("GDK_BACKEND").is_none()
+    {
+        gtk::gdk::set_allowed_backends("x11,wayland");
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if args.iter().any(|a| a == "--toggle") {
-                shortcut(app);
+                keys::external_toggle(app);
             } else if !args.iter().any(|a| a == "--background") {
                 reveal(app);
             }
@@ -618,12 +653,14 @@ fn main() {
             keys::edit_shortcut,
             permissions,
             request_permission,
+            wayland_paste,
             autostart,
             quit,
             updates::check_update,
             updates::install_update,
             download,
             toggle,
+            stop_dictation,
             entries,
             remove,
             copy_text,
@@ -634,9 +671,7 @@ fn main() {
             let service = Arc::new(Service::new(app.path().app_local_data_dir()?)?);
             app.manage(service.clone());
             #[cfg(target_os = "linux")]
-            if let Some(window) = app.get_webview_window("main") {
-                window.set_decorations(false)?;
-            }
+            platform::prepare_linux(app.handle())?;
             keys::setup(app.handle())?;
             let open = MenuItem::with_id(app, "open", "Открыть Sona", true, None::<&str>)?;
             let record = MenuItem::with_id(
@@ -671,7 +706,7 @@ fn main() {
                 Err(e) => eprintln!("Tray unavailable: {e}"),
                 _ => {}
             }
-            if std::env::args_os().any(|arg| arg == "--background") {
+            if std::env::args_os().any(|arg| arg == "--background" || arg == "--toggle") {
                 #[cfg(target_os = "macos")]
                 let _ = app
                     .handle()

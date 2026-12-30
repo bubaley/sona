@@ -1,6 +1,6 @@
 use crate::{Response, Shared, gesture::Gesture, shortcut};
 use std::sync::{Mutex, atomic::Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
@@ -25,6 +25,21 @@ pub struct Keys {
     #[cfg(target_os = "linux")]
     configure: Mutex<Option<tokio::sync::mpsc::Sender<()>>>,
     pub editing: std::sync::atomic::AtomicBool,
+    pub gnome: std::sync::atomic::AtomicBool,
+    last_command: Mutex<Option<Instant>>,
+}
+
+// GNOME custom shortcuts can launch --toggle repeatedly while held. A burst
+// is one tap, never a sequence of starts, stops and focus changes.
+pub fn external_toggle(app: &AppHandle) {
+    let state = app.state::<Shared>();
+    let now = Instant::now();
+    let last = state.keys.last_command.lock().unwrap().replace(now);
+    if last.is_none_or(|t| now.duration_since(t) >= Duration::from_millis(750))
+        && !state.keys.editing.load(Ordering::Relaxed)
+    {
+        shortcut(app);
+    }
 }
 
 fn parse(value: &str) -> Response<Shortcut> {
@@ -38,6 +53,10 @@ fn parse(value: &str) -> Response<Shortcut> {
 }
 
 fn event(app: &AppHandle, pressed: bool) {
+    event_at(app, pressed, Instant::now());
+}
+
+fn event_at(app: &AppHandle, pressed: bool, at: Instant) {
     let state = app.state::<Shared>();
     if pressed && state.keys.editing.load(Ordering::Relaxed) {
         // The global binding consumes this combination before the webview sees it.
@@ -49,7 +68,7 @@ fn event(app: &AppHandle, pressed: bool) {
         .gesture
         .lock()
         .unwrap()
-        .update(pressed, Instant::now(), || shortcut(app));
+        .update(pressed, at, || shortcut(app));
     if let Some(epoch) = epoch {
         state.release(app, epoch);
     }
@@ -60,14 +79,17 @@ fn report(app: &AppHandle, label: &str, active: bool) {
     state.shortcut.store(active, Ordering::Relaxed);
     *state.keys.label.lock().unwrap() = label.to_owned();
     state.health(app);
-    let _ = app.emit("shortcut-status", (active, label));
+    let _ = app.emit(
+        "shortcut-status",
+        (active, label, state.keys.gnome.load(Ordering::Relaxed)),
+    );
 }
 
 #[tauri::command]
 pub fn edit_shortcut(app: AppHandle, editing: bool) -> Response<()> {
     let state = app.state::<Shared>();
     #[cfg(target_os = "linux")]
-    if wayland() && editing {
+    if wayland() && editing && !state.keys.gnome.load(Ordering::Relaxed) {
         if let Some(send) = state.keys.configure.lock().unwrap().as_ref()
             && send.try_send(()).is_ok()
         {
@@ -107,6 +129,16 @@ pub fn replace(app: &AppHandle, value: &str, previous: Option<&str>) -> Response
     }
     #[cfg(target_os = "linux")]
     if wayland() {
+        if previous.is_none() && crate::gnome::registered(value) {
+            state.keys.gnome.store(true, Ordering::Relaxed);
+            report(app, "", true);
+            return Ok(());
+        }
+        if previous.is_some() && state.keys.gnome.load(Ordering::Relaxed) {
+            crate::gnome::register(value)?;
+            report(app, "", true);
+            return Ok(());
+        }
         let (tx, rx) = tokio::sync::mpsc::channel(1);
         state.keys.configure.lock().unwrap().replace(tx);
         report(app, "", false);
@@ -116,6 +148,10 @@ pub fn replace(app: &AppHandle, value: &str, previous: Option<&str>) -> Response
             if let Err(e) = portal(&app, &value, rx).await {
                 eprintln!("GlobalShortcuts: {e}");
             }
+            app.state::<Shared>()
+                .keys
+                .gnome
+                .store(crate::gnome::supported(), Ordering::Relaxed);
             report(&app, "", false);
         });
         return Ok(());
@@ -177,15 +213,23 @@ async fn portal(
         report(app, label, !label.is_empty());
     };
     show(bound.shortcuts());
+    // Some compositors synthesize release/press pairs for key repeat. Give a
+    // matching press a brief chance to cancel the spurious release.
+    let mut release: Option<Instant> = None;
     loop {
         tokio::select! {
-            Some(e)=presses.next()=>if path==e.session_handle().as_str() && e.shortcut_id()==id{event(app,true)},
-            Some(e)=releases.next()=>if path==e.session_handle().as_str() && e.shortcut_id()==id{event(app,false)},
+            Some(e)=presses.next()=>if path==e.session_handle().as_str() && e.shortcut_id()==id{release=None;event(app,true)},
+            Some(e)=releases.next()=>if path==e.session_handle().as_str() && e.shortcut_id()==id{
+                release.get_or_insert_with(Instant::now);
+            },
+            _=async { tokio::time::sleep_until((release.unwrap()+Duration::from_millis(55)).into()).await },if release.is_some()=>{
+                event_at(app, false, release.take().unwrap());
+            },
             Some(e)=changed.next()=>if path==e.session_handle().as_str(){show(e.shortcuts())},
             req=configure.recv()=>{
                 if req.is_none(){let _=session.close().await; break;}
-                if proxy.configure_shortcuts(&session,None,Default::default()).await.is_err(){
-                    let _=app.emit("notice","Измените сочетание в системных настройках клавиатуры");
+                if proxy.configure_shortcuts(&session,None,Default::default()).await.is_err() && !crate::gnome::open_keyboard() {
+                        let _=app.emit("notice","Измените сочетание в системных настройках клавиатуры");
                 }
             },
             _=closed.next()=>break,

@@ -33,7 +33,7 @@
       <div class="step" id="micStep"><i data-icon="mic"></i><div><b>Микрофон</b><p>Для записи голоса по вашей команде</p></div>
         <button class="secondary" id="allowMic">Разрешить</button><i data-icon="check" id="micDone" hidden></i>
       </div>
-      <div class="step" id="pasteStep"><i data-icon="copy"></i><div><b>Автовставка</b><p>Включите Sona в «Универсальном доступе»</p></div>
+      <div class="step" id="pasteStep"><i data-icon="copy"></i><div><b>Автовставка</b><p id="pasteNote">Включите Sona в «Универсальном доступе»</p></div>
         <button class="secondary" id="allowPaste">Разрешить</button><i data-icon="check" id="pasteDone" hidden></i>
       </div>
       <div class="step"><i data-icon="keyboard"></i><div><b>Сочетание клавиш</b><p id="setupHelp"></p></div><div class="keyActions"><button class="editKey" title="Изменить сочетание"><kbd></kbd><i data-icon="pencil"></i></button></div></div>
@@ -44,7 +44,7 @@
 </section>
 <main>
 <div class="row banner" id="accessHint" hidden><i data-icon="lock"></i><span></span><button>Разрешить</button></div>
-<div class="row banner" id="upgrade" hidden><i data-icon="retry"></i><span></span><button>Подробнее</button></div>
+<div class="row banner" id="upgrade" role="status" hidden><i data-icon="retry"></i><span></span><button>Обновить</button></div>
 <section class="deck">
   <div class="grid"></div>
   <div class="clock"><span id="timer">00:00</span></div>
@@ -97,6 +97,10 @@
           <p>После обновления в списке может остаться старая версия. Удалите Sona из «Универсального доступа» кнопкой «−». Снова нажмите «Разрешить вставку» здесь и включите Sona в macOS. Если нужно, перезапустите Sona.</p>
         </details>
       </div>
+      <div id="waylandPaste" hidden>
+        <p id="waylandInfo"></p>
+        <button class="secondary" id="allowKeyboard"></button>
+      </div>
       <div class="permissionActions" hidden>
         <button class="secondary" id="grant" hidden><i data-icon="pencil"></i>Разрешить вставку</button>
         <button class="secondary" id="grantMic" hidden><i data-icon="mic"></i>Разрешить микрофон</button>
@@ -144,7 +148,7 @@
 </dialog>
 <dialog id="keyEditor" aria-labelledby="editorTitle">
   <div class="row"><h2 id="editorTitle">Сочетание клавиш</h2><button class="icon dismiss" title="Закрыть"><i data-icon="close"></i></button></div>
-  <p>Нажмите новое сочетание или выберите клавиши ниже.</p>
+  <p id="editorIntro">Нажмите новое сочетание или выберите клавиши ниже.</p>
   <div class="keyPreview" tabindex="0" autofocus><kbd aria-live="polite"></kbd></div>
   <div id="modifiers">
     <button data-mod="Ctrl">Ctrl</button><button data-mod="Alt">Alt</button>

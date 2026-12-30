@@ -12,7 +12,7 @@
         "alwaysOnTop": true, "visibleOnAllWorkspaces": true,
         "focus": false, "focusable": false, "visible": false, "resizable": false,
         "transparent": true, "decorations": false, "shadow": false, "skipTaskbar": true,
-        "dragDropEnabled": false, "backgroundThrottling": "disabled"
+        "acceptFirstMouse": true, "dragDropEnabled": false, "backgroundThrottling": "disabled"
       }
     ]
   }

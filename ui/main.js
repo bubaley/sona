@@ -38,8 +38,21 @@ function permissions(){
   $('#accessHint button').textContent=needMic&&mic==='ask'?t('Разрешить'):requestedPaste&&!needMic?t('Как исправить'):t('Открыть настройки');
   $('#permissionText').textContent=mac
     ?t('Включите Sona в разделе «Конфиденциальность и безопасность → Универсальный доступ».')
-    :t('В Wayland вставьте текст вручную из истории или включите копирование ниже.');
-  $('#micStep').hidden=$('#pasteStep').hidden=!mac;
+    :t('Нет доступа к клавиатуре. Включите копирование и вставляйте текст через Ctrl+V.');
+  $('#micStep').hidden=!mac;
+  $('#pasteStep').hidden=!mac&&!wayland;
+  $('#waylandPaste').hidden=!wayland;
+  if(wayland){
+    $('#permission').hidden=$('#pasteHelp').hidden=true;
+    $('#pasteNote').textContent=t('Разрешите ввод с клавиатуры для Ctrl+V');
+    $('#allowKeyboard').textContent=hasAccess?t('Отключить вставку'):t('Разрешить вставку');
+    $('#waylandInfo').textContent=hasAccess
+      ?t('После диктовки Sona нажмёт Ctrl+V. Разрешение действует до выхода из Sona или отключения доступа.')
+      :t('Нажмите «Разрешить вставку» и подтвердите управление клавиатурой в системном окне. Sona запросит только ввод для Ctrl+V, без передачи экрана.');
+    $('#accessHint').hidden=hasAccess||preferences.copy_after;
+    $('#accessHint span').textContent=t('Настройте вставку текста в Wayland');
+    $('#accessHint button').textContent=t('Настройки');
+  }
   $('#allowMic').textContent=mic==='denied'?t('Настройки'):t('Разрешить');
   $('#allowMic').hidden=!needMic;
   $('#allowPaste').hidden=!needPaste;
@@ -47,11 +60,11 @@ function permissions(){
   $('#pasteDone').hidden=needPaste;
   const ready=phase==='idle';
   $('#continue').disabled=!ready;
-  $('#continue').textContent=ready?(needMic||mac&&needPaste?t('Настроить позже'):t('Начать работу')):t('Подготовка…');
-  $('#skipNote').textContent=mac?t('Разрешения можно выдать позже в настройках.'):t('Доступ к микрофону понадобится при первой диктовке.');
+  $('#continue').textContent=ready?(needMic||(mac||wayland)&&needPaste?t('Настроить позже'):t('Начать работу')):t('Подготовка…');
+  $('#skipNote').textContent=mac||wayland?t('Разрешения можно выдать позже в настройках.'):t('Доступ к микрофону понадобится при первой диктовке.');
   if(requestedPaste&&needPaste)$('#skipNote').textContent=t('Sona уже включена? Удалите её из «Универсального доступа» кнопкой «−» и разрешите вставку заново.');
 }
-let defaultKey,wayland,keyLabel,lastStatus;
+let defaultKey,wayland,gnome,keyLabel,lastStatus;
 const symbols={Backquote:'`',Minus:'−',Equal:'=',BracketLeft:'[',BracketRight:']',Backslash:'\\',Semicolon:';',Quote:"'",Comma:',',Period:'.',Slash:'/',ArrowLeft:'←',ArrowRight:'→',ArrowDown:'↓',ArrowUp:'↑'};
 function keyName(key){
   const mods=system==='macos'?{Ctrl:'⌃',Alt:'⌥',Shift:'⇧',Super:'⌘'}:{Super:system==='windows'?'Win':'Super'};
@@ -70,8 +83,10 @@ function drawKeys(){
   for(const el of document.querySelectorAll('#record kbd,.keyActions kbd'))paintKeys(el,keys);
   const help=wayland&&!shortcut?t('В Wayland разрешите сочетание в системном диалоге. Если он недоступен, назначьте команду sona --toggle в настройках клавиатуры.'):
     !shortcut?t('Сочетание занято или недоступно. Выберите другое.'):'';
-  $('#setupHelp').textContent=help||t('Нажмите, чтобы изменить');
-  $('#keysHelp').textContent=help||t('Одно нажатие начинает диктовку, следующее завершает. Можно удерживать клавиши, пока говорите.');
+  const systemHelp=gnome?t('Сочетание сохранится в GNOME. Нажмите один раз для записи и ещё раз для остановки. Удержание недоступно.'):
+    wayland&&shortcut?t('Нажмите «Изменить» и выберите сочетание для Sona в системном окне. Удерживайте клавиши или нажмите дважды для старта и остановки.'):'';
+  $('#setupHelp').textContent=gnome?t('Сохраните сочетание в GNOME для записи по нажатию.'):help||t('Нажмите, чтобы изменить');
+  $('#keysHelp').textContent=systemHelp||help||t('Одно нажатие начинает диктовку, следующее завершает. Можно удерживать клавиши, пока говорите.');
   $('#record kbd').hidden=!shortcut||!['idle','recording'].includes(phase);
 }
 function cancelEdit(){
@@ -116,11 +131,11 @@ function bindKeys(){
   $('#defaultKey').onclick=()=>preset(defaultKey);
   for(const el of document.querySelectorAll('.editKey'))el.onclick=async()=>{
     $('#prefsError').hidden=true;
-    if(wayland){
-      notify(t('Сочетанием управляют системные настройки клавиатуры.'));
+    if(wayland&&!gnome){
       await act('edit_shortcut',{editing:true});
       return;
     }
+    $('#editorIntro').textContent=gnome?t('При сохранении Sona добавит команду диктовки в сочетания клавиш GNOME. Работает по нажатию.'):t('Нажмите новое сочетание или выберите клавиши ниже.');
     select.replaceChildren(new Option(t('Выберите клавишу'),''),...choices.map(code=>new Option(keyName(code),code)));
     preset(preferences.hotkey);
     editor.showModal();
@@ -174,6 +189,7 @@ function bindLinuxHeader(){
 async function updateMaximize(){
   if(system!=='linux')return;
   const maximized=await window.__TAURI__.window.getCurrentWindow().isMaximized();
+  document.body.classList.toggle('maximized',maximized);
   const button=$('#maximize');
   button.title=t(maximized?'Восстановить размер':'Развернуть окно');
   button.setAttribute('aria-label',button.title);
@@ -204,7 +220,7 @@ function settings(){
   $('#tray').checked=preferences.show_tray;
   $('#copyHelp').textContent=preferences.copy_after
     ?t('После каждой диктовки текст останется в буфере обмена. Импорт файлов его не меняет.')
-    :wayland?t('Текст доступен в истории.'):system==='windows'?t('Sona отправит текст без копирования. Скопировать его можно из истории.'):
+    :wayland&&!hasAccess?t('Без разрешения включите копирование и нажимайте Ctrl+V. Или копируйте нужный текст из истории.'):system==='windows'?t('Sona отправит текст без копирования. Скопировать его можно из истории.'):
       t('После вставки Sona восстановит буфер. Копия останется в истории.');
   $('#welcome').hidden=preferences.onboarded;
   document.body.classList.toggle('setup',!preferences.onboarded);
@@ -242,7 +258,11 @@ function showPrefs(appTab=false) {
 }
 async function checkPermissions(){
   const state=await act('permissions');
-  if(state){hasAccess=state.access;mic=state.mic;permissions();}
+  if(state){
+    const changed=hasAccess!==state.access;
+    hasAccess=state.access;mic=state.mic;
+    if(wayland&&changed)settings();else permissions();
+  }
 }
 async function request(microphone) {
   if(!microphone)requestedPaste=true;
@@ -251,12 +271,15 @@ async function request(microphone) {
 }
 function updateButtons(){
   $('#upgrade').hidden=!available||installing;
-  $('#upgrade span').textContent=t('Доступна Sona ')+available;
+  $('#upgrade span').textContent=available?t('Доступно обновление Sona ')+available:'';
+  $('#upgrade button').disabled=phase!=='idle';
   $('#checkUpdate').disabled=installing||checking||!!available&&phase!=='idle';
   $('#checkUpdate').textContent=installing?t('Устанавливаю…'):checking?t('Проверяю…'):available?t('Установить ')+available:t('Проверить обновления');
 }
+let lastCheck=0;
 async function checkUpdates(manual=false){
   if(checking||installing)return;
+  lastCheck=Date.now();
   checking=true;
   updateButtons();
   try{
@@ -273,7 +296,7 @@ async function install(){
   $('#updateInfo').textContent=t('Скачиваю обновление…');
   try{await invoke('install_update',{version:available})}
   catch{
-    installing=false;available=null;updateButtons();
+    installing=false;updateButtons();
     $('#updateInfo').textContent=t('Установка не удалась. Проверьте обновления ещё раз.');
   }
 }
@@ -296,12 +319,23 @@ function bindSettings(initial){
   $('#lang').onchange=e=>save({lang:e.target.value});
   $('#keepCopy').onchange=e=>save({copy_after:e.target.checked});
   $('#settings').onclick=$('#dictationTab').onclick=()=>showPrefs();
-  $('#appTab').onclick=$('#engine').onclick=$('#upgrade button').onclick=()=>showPrefs(true);
+  $('#appTab').onclick=$('#engine').onclick=()=>showPrefs(true);
+  $('#upgrade button').onclick=()=>{showPrefs(true);$('#checkUpdate').scrollIntoView({block:'nearest'});};
   $('#checkUpdate').onclick=install;
   $('#quit').onclick=()=>{ $('#prefs').close();act('quit'); };
-  $('#grant').onclick=$('#allowPaste').onclick=()=>request(false);
+  async function keyboardAccess(){
+    const btn=$('#allowKeyboard');
+    if(btn.disabled)return;
+    btn.disabled=$('#allowPaste').disabled=true;
+    $('#prefsError').hidden=true;
+    try{await act('wayland_paste',{enabled:!hasAccess});await checkPermissions();}
+    finally{btn.disabled=false;$('#allowPaste').disabled=phase!=='idle';}
+  }
+  $('#allowKeyboard').onclick=keyboardAccess;
+  $('#grant').onclick=$('#allowPaste').onclick=wayland?keyboardAccess:()=>request(false);
   $('#allowMic').onclick=$('#grantMic').onclick=()=>request(true);
   $('#accessHint button').onclick=()=>{
+    if(wayland)return showPrefs();
     if(mic==='granted'&&requestedPaste){
       $('#pasteRecovery').open=true;
       showPrefs();
@@ -309,13 +343,17 @@ function bindSettings(initial){
   };
   $('#continue').onclick=()=>save({onboarded:true});
   $('#retryModel').onclick=()=>act('download');
-  window.addEventListener('focus',checkPermissions);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkPermissions()});
-  if(system==='macos')setInterval(()=>{
+  const refresh=()=>{
+    checkPermissions();
+    if(Date.now()-lastCheck>=60000)checkUpdates();
+  };
+  window.addEventListener('focus',refresh);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+  if(system==='macos'||wayland)setInterval(()=>{
     if(!document.hidden&&(!preferences.onboarded||$('#prefs').open||!$('#accessHint').hidden))checkPermissions();
   },3000);
   checkUpdates();
-  setInterval(()=>checkUpdates(),6*60*60*1000);
+  setInterval(()=>checkUpdates(),15*60*1000);
 }
 function render(s) {
   lastStatus=s;
@@ -325,7 +363,7 @@ function render(s) {
   const prev=phase;
   phase=s.phase;
   const idle=phase==='idle', recording=phase==='recording', failed=phase==='failed', loading=['init','loading'].includes(phase);
-  document.body.classList.toggle('recording',recording);
+  document.body.classList.toggle('recording',recording||phase==='starting');
   document.body.classList.toggle('busy',!idle);
   if (!idle) {
     notify('');
@@ -339,7 +377,7 @@ function render(s) {
   }
   const texts={
     init:t('Подготовка'),loading:t('Загрузка модели'),failed:t('Повторить загрузку'),idle:t('Начать запись'),
-    updating:t('Обновление'),starting:t('Отменить'),recording:t('Остановить'),finishing:t('Завершаю'),processing:t('Распознаю'),importing:t('Распознаю')
+    updating:t('Обновление'),starting:t('Остановить'),recording:t('Остановить'),finishing:t('Завершаю'),processing:t('Распознаю'),importing:t('Распознаю')
   };
   $('#record').disabled=!(idle||failed||recording||phase==='starting');
   $('#record span').textContent=texts[phase];
@@ -352,8 +390,7 @@ function render(s) {
   $('.progress div').style.width=percent+'%';
   const note=loading?(percent===100?t('Запускаю TinyASR…'):t('Скачиваю TinyASR · 36 МБ · ')+percent+'%'):
     failed?t('Не удалось загрузить модель. Проверьте подключение и повторите попытку.'):
-    phase==='importing'?t('Обрабатываю аудио')+(percent?' · '+percent+'%':'…'):
-    phase==='starting'?t('Подключаю микрофон…'):'';
+    phase==='importing'?t('Обрабатываю аудио')+(percent?' · '+percent+'%':'…'):'';
   $('#activity').hidden=!note;$('#activity').textContent=note;
   $('#modelState').textContent=loading?t('Загрузка · ')+percent+'%':failed?t('Нет связи'):t('На устройстве');
   $('#modelDetails').hidden=!failed;
@@ -506,7 +543,7 @@ async function start(){
   ({settings:preferences,platform:system,access:hasAccess,mic,shortcut,dir:directory}=initial);
   document.body.classList.toggle('mac',system==='macos');
   if(system==='linux')bindLinuxHeader();
-  ({defaultKey,wayland,keyLabel,systemLanguage}=initial);
+  ({defaultKey,wayland,gnome,keyLabel,systemLanguage}=initial);
   $('#directory').textContent=directory;
   bindSettings(initial);localize();settings();render(initial.status);animate();
   document.body.classList.remove('boot');
@@ -535,12 +572,13 @@ async function start(){
     listen('meter',e=>meter(e.payload)),
     listen('history-changed',()=>load(true)),
     listen('update-progress',e=>$('#updateInfo').textContent=t('Скачиваю обновление · ')+e.payload+'%'),
-    listen('shortcut-status',e=>{[shortcut,keyLabel]=e.payload;drawKeys();}),
+    listen('paste-revoked',checkPermissions),
+    listen('shortcut-status',e=>{[shortcut,keyLabel,gnome]=e.payload;drawKeys();}),
     listen('notice',e=>notify(e.payload)),
     listen('dragging',e=>$('#drop').hidden=!e.payload)
   ]);
   const latest=await invoke('snapshot');
-  ({shortcut,keyLabel}=latest);drawKeys();render(latest.status);
+  ({shortcut,keyLabel,gnome}=latest);drawKeys();render(latest.status);
   if(!shortcut&&!wayland) notify(t('Сочетание клавиш недоступно. Проверьте настройки.'));
   await load();
   await invoke('mounted');

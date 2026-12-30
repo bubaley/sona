@@ -4,9 +4,15 @@ const bars=Array.from({length:15},()=>{
   const bar=document.createElement('i');$('#bars').append(bar);return bar;
 });
 let phase;
+$('#stop').onclick=async()=>{
+  const stop=$('#stop');
+  stop.disabled=true;
+  try{await window.__TAURI__.core.invoke('stop_dictation')}
+  finally{stop.disabled=false}
+};
 function renderStatus(s) {
   phase=s.phase;
-  const live=phase==='recording';
+  const live=phase==='starting'||phase==='recording';
   $('#signal').hidden=!live;
   $('#message').hidden=live;
   if(!['recording','processing','finishing'].includes(phase)) {
@@ -16,7 +22,7 @@ function renderStatus(s) {
     bars.forEach(b=>b.style.height='3px');
   }
   $('#message').classList.toggle('copied',phase==='idle'&&s.message.startsWith('Текст скопирован'));
-  $('#message').textContent=t(phase==='starting'?'Подключаю микрофон…':phase==='idle'?s.message:'Распознаю…');
+  $('#message').textContent=live?'':t(phase==='idle'?s.message:'Распознаю…');
 }
 function meter([duration,level,caption]){
   if(phase!=='recording')return;

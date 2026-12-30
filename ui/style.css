@@ -191,6 +191,8 @@ body.library-mode .library{min-height:0}
   .steps{margin:10px 0}
 }
 .linux header{padding-left:17px}
+html:has(body.linux){background:transparent}
+body.linux:not(.maximized){border-radius:16px;box-shadow:inset 0 0 0 1px #ffffff18;clip-path:inset(0 round 16px)}
 .linux .brand{margin-right:auto;border-left:1px solid #ffffff24;padding-left:19px}
 #windowControls{display:flex;align-items:center;margin-right:15px;gap:1px}
 #windowControls button{position:relative;width:24px;height:29px;border-radius:12px}
@@ -255,3 +257,5 @@ body.library-mode .library{min-height:0}
 #defaultKey{margin-right:auto;font-size:12px;gap:6px;color:#babac2}
 #defaultKey i{width:14px;height:14px}
 #defaultKey:hover{color:white}
+
+#waylandPaste button{margin:12px 0 0 26px;font-size:12px}

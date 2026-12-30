@@ -11,7 +11,9 @@ try {
   page.on('pageerror',err=>errors.push(err.message));
   await page.addInitScript(()=>{
     const listeners={};
-    const linux=location.search==='?linux';
+    const wayland=location.search==='?wayland';
+    const linux=location.search==='?linux'||wayland;
+    const access=linux&&!wayland;
     const defaultKey=linux?'Ctrl+Alt+Space':'Alt+Shift+Space';
     let maximized=false;
     const native={
@@ -34,9 +36,10 @@ try {
       window:{getCurrentWindow:()=>native},
       core:{invoke:async(cmd,args)=>{
         calls.push(cmd);
-        if(cmd==='snapshot')return {version:'0.3.3',systemLanguage,defaultKey,tray:true,autostart:false,mic:'granted',settings,status,platform:linux?'linux':'macos',dir:'/tmp/audio',shortcut:true,access:linux};
+        if(cmd==='snapshot')return {version:'0.3.4',systemLanguage,defaultKey,tray:true,autostart:false,mic:'granted',settings,status,platform:linux?'linux':'macos',dir:'/tmp/audio',shortcut:!wayland,wayland,gnome:wayland,access};
         if(cmd==='entries')return entries;
-        if(cmd==='permissions')return window.testPermissions||{access:linux,mic:'granted'};
+        if(cmd==='permissions')return window.testPermissions||{access,mic:'granted'};
+        if(cmd==='wayland_paste')window.testPermissions={access:args.enabled,mic:'granted'};
         if(cmd==='save_settings'&&args.settings.hotkey==='Alt+KeyX')throw 'Сочетание занято или недоступно. Выберите другое.';
         if(cmd==='save_settings')Object.assign(settings,args.settings);
         if(cmd==='autostart')return args.enabled;
@@ -90,7 +93,7 @@ try {
   await page.waitForSelector('#continue:enabled');
   await expectText('#welcome h1','Настроим диктовку');
   assert.ok(await page.evaluate(()=>!calls.includes('request_permission')));
-  await expectText('#version','0.3.3');
+  await expectText('#version','0.3.4');
   await page.evaluate(()=>fire('status',{phase:'loading',progress:45}));
   assert.ok(await page.isDisabled('#continue'));
   await page.evaluate(()=>fire('status',{phase:'failed',message:'Нет сети'}));
@@ -193,8 +196,18 @@ try {
   await page.click('#tray');await page.click('#autostart');
   assert.ok(await page.isChecked('#autostart'));
   assert.ok(await page.evaluate(()=>!saved.show_tray&&saved.copy_after));
-  await page.evaluate(()=>window.newVersion='0.4.0');
-  await page.click('#checkUpdate');
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>{
+    window.newVersion='0.4.0';
+    const time=Date.now();
+    Date.now=()=>time+61000;
+    window.dispatchEvent(new Event('focus'));
+  });
+  await page.waitForSelector('#upgrade');
+  await expectText('#upgrade span','Доступно обновление Sona 0.4.0');
+  await shot('update-banner');
+  await page.click('#upgrade button');
+  assert.ok(await page.isVisible('#appPrefs'));
   await expectText('#checkUpdate','Установить 0.4.0');
   await page.click('#checkUpdate');
   assert.ok(await page.evaluate(()=>calls.includes('install_update')));
@@ -203,6 +216,7 @@ try {
   assert.ok(await page.evaluate(()=>!saved.copy_after));
   assert.ok(await page.isVisible('#permission'));
   await page.keyboard.press('Escape');
+  assert.ok(await page.isVisible('#upgrade'));
   await page.click('#engine');
   assert.ok(await page.isVisible('#appPrefs #lang'));
   await page.selectOption('#lang','uk');
@@ -254,11 +268,44 @@ try {
   await page.waitForSelector('article');
   await page.mouse.move(0,0);
   await shot('linux-history');
+  await page.goto(new URL('../ui/index.html?wayland',import.meta.url).href);
+  await page.waitForSelector('#continue:enabled');
+  assert.match(await page.textContent('#setupHelp'),/GNOME/);
+  await page.click('#continue');
+  await page.click('#accessHint button');
+  await page.click('#dictationPrefs .editKey');
+  assert.match(await page.textContent('#editorIntro'),/GNOME/);
+  await page.keyboard.press('Control+Shift+b');
+  await page.click('#saveKey');
+  assert.equal(await page.evaluate(()=>saved.hotkey),'Ctrl+Shift+KeyB');
+  await shot('wayland-settings');
+  await page.click('#allowKeyboard');
+  await expectText('#allowKeyboard','Отключить вставку');
+  assert.ok(await page.isHidden('#accessHint'));
+  await page.click('#allowKeyboard');
+  await expectText('#allowKeyboard','Разрешить вставку');
+  await page.evaluate(()=>fire('shortcut-status',[true,'Ctrl+Space',false]));
+  await page.click('#dictationPrefs .editKey');
+  assert.ok(!await page.isVisible('#keyEditor'));
   await page.setViewportSize({width:360,height:140});
   await load('hud');
+  await page.mouse.move(0,0);
+  await page.evaluate(()=>fire('status',{phase:'starting'}));
+  assert.ok(await page.isVisible('#signal')&&await page.isHidden('#message'));
+  await expectText('#seconds','00:00');
+  const normalWidth=(await page.locator('#pill').boundingBox()).width;
   await page.evaluate(()=>{fire('status',{phase:'recording'});fire('meter',[11,.9,'Встреча в пятницу в офисе. Пожалуйста, напомни мне взять с собой все документы. Привет, проверка записи. Давай встретимся завтра в 5 часов вечера.']);});
   await page.waitForTimeout(250);await shot('hud');
   await expectText('#seconds','00:11');
+  await page.hover('#seconds');
+  await page.waitForTimeout(300);
+  await shot('hud-stop');
+  const wider=(await page.locator('#pill').boundingBox()).width;
+  assert.ok(wider>normalWidth+14&&wider<normalWidth+40);
+  await page.click('#stop');
+  assert.equal(await page.evaluate(()=>calls.filter(s=>s==='stop_dictation').length),1);
+  assert.ok(await page.evaluate(()=>!calls.includes('toggle')));
+  await page.mouse.move(0,0);
   assert.ok(await page.evaluate(()=>document.querySelector('#words').clientHeight<=54 && document.querySelector('#words').scrollTop>0));
   await page.evaluate(()=>fire('status',{phase:'idle',message:'Текст скопирован · ⌘V'}));
   await page.waitForTimeout(200);await shot('copy');
