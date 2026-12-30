@@ -96,9 +96,27 @@ function bindKeys(){
   document.addEventListener('pointerdown',e=>{if(editing&&!editing.contains(e.target))cancelEdit()},true);
   $('#prefs').addEventListener('close',cancelEdit);
 }
+function bindLinuxHeader(){
+  document.body.classList.add('linux');
+  const win=window.__TAURI__.window.getCurrentWindow();
+  $('#windowControls').hidden=false;
+  $('#closeWindow').onclick=()=>win.close().catch(notify);
+  $('#minimize').onclick=()=>win.minimize().catch(notify);
+  $('#maximize').onclick=()=>win.toggleMaximize().catch(notify);
+  window.addEventListener('resize',updateMaximize);
+}
+async function updateMaximize(){
+  if(system!=='linux')return;
+  const maximized=await window.__TAURI__.window.getCurrentWindow().isMaximized();
+  const button=$('#maximize');
+  button.title=t(maximized?'Восстановить размер':'Развернуть окно');
+  button.setAttribute('aria-label',button.title);
+  icon(button.firstElementChild,maximized?'restore':'maximize');
+}
 function localize(){
   const lang=preferences.interface;
   setLocale(lang);
+  updateMaximize();
   for(const el of document.querySelectorAll('.interface')){
     el.value=lang;
     el.previousElementSibling.textContent=names[lang];
@@ -410,6 +428,7 @@ async function start(){
   const initial=await invoke('snapshot');
   ({settings:preferences,platform:system,access:hasAccess,mic,shortcut,dir:directory}=initial);
   document.body.classList.toggle('mac',system==='macos');
+  if(system==='linux')bindLinuxHeader();
   ({defaultKey,wayland,keyLabel}=initial);
   $('#directory').textContent=directory;
   bindSettings(initial);localize();settings();render(initial.status);animate();

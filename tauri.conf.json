@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Sona",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "identifier": "local.sona.dictation",
   "build": { "frontendDist": "./ui" },
   "app": {
@@ -25,7 +25,11 @@
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; media-src asset: http://asset.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'",
       "assetProtocol": { "enable": true, "scope": ["$APPLOCALDATA/history/*.wav"] },
       "capabilities": [
-        {"identifier":"desktop","windows":["main","hud"],"permissions":["core:event:default","core:window:allow-start-dragging"]}
+        {"identifier":"desktop","windows":["main","hud"],"permissions":["core:event:default","core:window:allow-start-dragging"]},
+        {"identifier":"linux-header","platforms":["linux"],"windows":["main"],"permissions":[
+          "core:window:allow-close","core:window:allow-minimize","core:window:allow-is-maximized",
+          "core:window:allow-toggle-maximize","core:window:allow-internal-toggle-maximize"
+        ]}
       ]
     }
   },

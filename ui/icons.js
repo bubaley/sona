@@ -1,5 +1,8 @@
 /* exported icons, icon */
 const paths = {
+  minimize:'<path d="M5 12h14"/>',
+  maximize:'<path d="M5 11V5h6m2 14h6v-6M5 5l14 14"/>',
+  restore:'<path d="M11 5v6H5m14 2h-6v6M4 4l7 7m2 2 7 7"/>',
   keyboard:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"/>',
   pencil:'<path d="m15 5 4 4M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z"/>',
   brand:'<g fill="currentColor" stroke="none" transform="translate(12 12) skewX(-11) scale(.88)"><rect x="-11.6" y="-3" width="3.2" height="6" rx="1.6"/><rect x="-6.6" y="-8" width="3.2" height="16" rx="1.6"/><rect x="-1.6" y="-11.5" width="3.2" height="23" rx="1.6"/><rect x="3.4" y="-6.5" width="3.2" height="13" rx="1.6"/><rect x="8.4" y="-3" width="3.2" height="6" rx="1.6"/></g>',

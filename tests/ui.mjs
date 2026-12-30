@@ -11,15 +11,29 @@ try {
   page.on('pageerror',err=>errors.push(err.message));
   await page.addInitScript(()=>{
     const listeners={};
-    const settings=window.saved={lang:'ru',interface:'ru',hotkey:'Alt+Shift+Space',copy_after:false,show_tray:true,onboarded:false};
+    const linux=location.search==='?linux';
+    const defaultKey=linux?'Ctrl+Alt+Space':'Alt+Shift+Space';
+    let maximized=false;
+    const native={
+      close:async()=>calls.push('close'),
+      minimize:async()=>calls.push('minimize'),
+      toggleMaximize:async()=>{
+        calls.push('toggleMaximize');
+        maximized=!maximized;
+        window.dispatchEvent(new Event('resize'));
+      },
+      isMaximized:async()=>maximized
+    };
+    const settings=window.saved={lang:'ru',interface:'ru',hotkey:defaultKey,copy_after:false,show_tray:true,onboarded:false};
     const status={phase:'idle',progress:0,message:''};
     let entries=[];
     window.fire=(evt,payload)=>listeners[evt]?.({payload});
     window.calls=[];
     window.__TAURI__={
+      window:{getCurrentWindow:()=>native},
       core:{invoke:async(cmd,args)=>{
         calls.push(cmd);
-        if(cmd==='snapshot')return {version:'0.3.0',defaultKey:'Alt+Shift+Space',tray:true,autostart:false,mic:'granted',settings,status,platform:'macos',dir:'/tmp/audio',shortcut:true,access:false};
+        if(cmd==='snapshot')return {version:'0.3.1',defaultKey,tray:true,autostart:false,mic:'granted',settings,status,platform:linux?'linux':'macos',dir:'/tmp/audio',shortcut:true,access:linux};
         if(cmd==='entries')return entries;
         if(cmd==='permissions')return {access:false,mic:'granted'};
         if(cmd==='save_settings'&&args.settings.hotkey==='Alt+KeyX')throw 'Сочетание занято или недоступно. Выберите другое.';
@@ -48,6 +62,7 @@ try {
   await load('index');
   await page.waitForSelector('#continue:enabled',{timeout:3000});
   await shot('welcome');
+  assert.ok(await page.isHidden('#windowControls'));
   await page.selectOption('header .interface','en');
   await expectText('#welcome h1','Set up dictation');
   await page.click('#welcome .editKey');
@@ -59,7 +74,7 @@ try {
   await page.click('#welcome .resetKey');
   assert.equal(await page.evaluate(()=>saved.hotkey),'Alt+Shift+Space');
   await page.selectOption('header .interface','ru');
-  await expectText('#version','0.3.0');
+  await expectText('#version','0.3.1');
   await page.evaluate(()=>fire('status',{phase:'loading',progress:45}));
   assert.ok(await page.isDisabled('#continue'));
   await page.evaluate(()=>fire('status',{phase:'failed',message:'Нет сети'}));
@@ -105,9 +120,9 @@ try {
   await page.click('#tray');await page.click('#autostart');
   assert.ok(await page.isChecked('#autostart'));
   assert.ok(await page.evaluate(()=>!saved.show_tray&&saved.copy_after));
-  await page.evaluate(()=>window.newVersion='0.3.0');
+  await page.evaluate(()=>window.newVersion='0.4.0');
   await page.click('#checkUpdate');
-  await expectText('#checkUpdate','Установить 0.3.0');
+  await expectText('#checkUpdate','Установить 0.4.0');
   await page.click('#checkUpdate');
   assert.ok(await page.evaluate(()=>calls.includes('install_update')));
   await page.click('#dictationTab');
@@ -127,6 +142,34 @@ try {
   await page.setViewportSize({width:640,height:530});
   await load('index');await page.click('#continue');await page.waitForSelector('#record:enabled');
   await shot('small');
+  await page.setViewportSize({width:900,height:672});
+  await page.goto(new URL('../ui/index.html?linux',import.meta.url).href);
+  await page.waitForSelector('#continue:enabled');
+  assert.ok(await page.isVisible('#windowControls'));
+  await page.click('#continue');
+  await page.waitForSelector('#record:enabled');
+  await page.waitForTimeout(300);
+  await shot('linux');
+  await expectText('#record kbd','CtrlAltПробел');
+  await page.hover('#maximize');
+  await page.click('#maximize');
+  assert.equal(await page.getAttribute('#maximize','title'),'Восстановить размер');
+  await page.click('#maximize');
+  await page.click('#minimize');
+  await page.click('#closeWindow');
+  assert.deepEqual(await page.evaluate(()=>calls.slice(-4)),['toggleMaximize','toggleMaximize','minimize','close']);
+  await page.click('#settings');
+  await page.click('#dictationPrefs .editKey');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>saved.hotkey),'Ctrl+Alt+Space');
+  await page.click('#dictationPrefs .editKey');
+  await page.keyboard.press('Control+Shift+d');
+  assert.equal(await page.evaluate(()=>saved.hotkey),'Ctrl+Shift+KeyD');
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>seed());
+  await page.waitForSelector('article');
+  await page.mouse.move(0,0);
+  await shot('linux-history');
   await page.setViewportSize({width:360,height:140});
   await load('hud');
   await page.evaluate(()=>{fire('status',{phase:'recording'});fire('meter',[11,.9,'Встреча в пятницу в офисе. Пожалуйста, напомни мне взять с собой все документы. Привет, проверка записи. Давай встретимся завтра в 5 часов вечера.']);});

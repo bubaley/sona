@@ -1,5 +1,9 @@
 /* exported setLocale, t */
 const english = {
+  "Закрыть окно": "Close window",
+  "Свернуть окно": "Minimize window",
+  "Развернуть окно": "Maximize window",
+  "Восстановить размер": "Restore window",
   "Язык интерфейса": "Interface language",
   "Язык распознавания": "Speech language",
   "Настройки": "Settings",
@@ -202,4 +206,5 @@ for(const root of [document.body,document.querySelector('#entry')?.content]){
 function setLocale(lang){
   document.documentElement.lang=lang;
   labels.forEach(draw=>draw());
+  document.querySelectorAll('button[title]').forEach(el=>el.setAttribute('aria-label',el.title));
 }

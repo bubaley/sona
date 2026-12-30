@@ -197,3 +197,14 @@ body:not(.setup) header>.uiLanguage{display:none}
   .welcome-inner h1{font-size:23px}
   .steps{margin:10px 0}
 }
+.linux header{padding-left:17px}
+.linux .brand{margin-right:auto;border-left:1px solid #ffffff24;padding-left:19px}
+#windowControls{display:flex;align-items:center;margin-right:15px;gap:1px}
+#windowControls button{position:relative;width:24px;height:29px;border-radius:12px}
+#windowControls button::before{content:"";position:absolute;width:15px;height:15px;border-radius:50%;background:#49494e;transition:background .15s}
+#windowControls #closeWindow::before{background:#aaaab1}
+#windowControls button:hover::before,#windowControls button:focus-visible::before{background:#f6f6f7}
+#windowControls i{position:relative;width:12px;height:12px;color:#121214;opacity:0;transition:opacity .15s}
+#windowControls svg{stroke-width:2.6}
+#windowControls:hover i,#windowControls:focus-within i{opacity:1}
+#windowControls:hover button:not(:hover)::before{background:#a6a6af}

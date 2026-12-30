@@ -10,8 +10,13 @@
   <script defer src="main.js"></script>
 </head>
 <body class="boot">
-<header data-tauri-drag-region>
-  <div class="brand" data-tauri-drag-region><i data-icon="brand"></i>Sona<span id="version"></span></div>
+<header data-tauri-drag-region="deep">
+  <div id="windowControls" data-tauri-drag-region="false" hidden>
+    <button id="closeWindow" title="Закрыть окно"><i data-icon="close"></i></button>
+    <button id="minimize" title="Свернуть окно"><i data-icon="minimize"></i></button>
+    <button id="maximize" title="Развернуть окно"><i data-icon="maximize"></i></button>
+  </div>
+  <div class="brand" data-tauri-drag-region="deep"><i data-icon="brand"></i>Sona<span id="version"></span></div>
   <label class="locale uiLanguage"><i data-icon="globe"></i><span>Русский</span><select class="interface" aria-label="Язык интерфейса"><option value="ru">Русский</option><option value="en">English</option></select><i data-icon="down"></i></label>
   <div class="tools">
     <label class="locale"><i data-icon="globe"></i><span id="language">Русский</span><i data-icon="down"></i>

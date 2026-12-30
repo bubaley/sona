@@ -605,6 +605,10 @@ fn main() {
         .setup(|app| {
             let service = Arc::new(Service::new(app.path().app_local_data_dir()?)?);
             app.manage(service.clone());
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_decorations(false)?;
+            }
             keys::setup(app.handle())?;
             let open = MenuItem::with_id(app, "open", "Открыть Sona", true, None::<&str>)?;
             let record = MenuItem::with_id(
