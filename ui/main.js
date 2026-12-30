@@ -216,8 +216,7 @@ function indicatorSettings(){
   const demo=$('#hudPreview');
   demo.dataset.placement=position;
   demo.dataset.mode=actions;
-  $('#positionHelp').textContent=position==='follow'?t('Движется за мышью. Замирает, пока вы выбираете действие.'):
-    position==='cursor'?t('Остаётся там, где была мышь в начале записи.'):t('На экране, где была мышь в начале записи.');
+  $('#positionHelp').textContent=position==='cursor'?t('Остаётся там, где была мышь в начале записи.'):t('На экране, где была мышь в начале записи.');
   $('#actionHelp').textContent=actions==='hidden'?t('Остановить запись можно сочетанием клавиш или в Sona.'):
     actions==='hover'?t('Наведите мышь на таймер. Попробуйте на примере выше.'):
       t('× — оставить в истории, ⧉ — скопировать, ↗ — вставить без Enter.');
@@ -277,6 +276,17 @@ async function checkPermissions(){
   if(state){
     if(!wayland)hasAccess=state.access;
     mic=state.mic;permissions();
+  }
+  return !!state;
+}
+async function refreshPermissions({currentTarget:btn}) {
+  btn.disabled=true;
+  const ok=await checkPermissions();
+  btn.disabled=false;
+  if(ok){
+    icon(btn.firstElementChild,'check');
+    clearTimeout(btn.resetIcon);
+    btn.resetIcon=setTimeout(()=>icon(btn.firstElementChild,'retry'),1300);
   }
 }
 async function request(microphone) {
@@ -349,6 +359,10 @@ function bindSettings(initial){
     $('#prefsError').hidden=true;
     try{await save({wayland_paste:!hasAccess});}
     finally{btn.disabled=false;$('#allowPaste').disabled=phase!=='idle';}
+  }
+  for(const btn of document.querySelectorAll('.refreshPermissions')){
+    btn.hidden=system!=='macos';
+    btn.onclick=refreshPermissions;
   }
   $('#allowKeyboard').onclick=keyboardAccess;
   $('#grant').onclick=$('#allowPaste').onclick=wayland?keyboardAccess:()=>request(false);

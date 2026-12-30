@@ -36,7 +36,7 @@ try {
       window:{getCurrentWindow:()=>native},
       core:{invoke:async(cmd,args)=>{
         calls.push(cmd);
-        if(cmd==='snapshot')return {version:'0.3.5',systemLanguage,defaultKey,tray:true,autostart:false,mic:'granted',settings,status,platform:linux?'linux':'macos',dir:'/tmp/audio',shortcut:!wayland,wayland,gnome:wayland,access};
+        if(cmd==='snapshot')return {version:'0.3.6',systemLanguage,defaultKey,tray:true,autostart:false,mic:'granted',settings,status,platform:linux?'linux':'macos',dir:'/tmp/audio',shortcut:!wayland,wayland,gnome:wayland,access};
         if(cmd==='stop_dictation')window.lastStop=args;
         if(cmd==='hud_bounds')window.lastBounds=args;
         if(cmd==='entries')return entries;
@@ -67,6 +67,20 @@ try {
   await page.goto(new URL('../ui/index.html?english',import.meta.url).href);
   await page.waitForSelector('#continue:enabled',{timeout:3000});
   await shot('welcome');
+  assert.equal(await page.getAttribute('#setupRefresh','aria-label'),'Check permissions');
+  const refreshAccess=async(selector,access,mic)=>{
+    const before=await page.evaluate(state=>{
+      window.testPermissions=state;
+      return calls.filter(c=>c==='permissions').length;
+    },{access,mic});
+    await page.click(selector);
+    assert.ok(await page.evaluate(()=>calls.filter(c=>c==='permissions').length)>before);
+    assert.ok(await page.evaluate(()=>!calls.includes('request_permission')));
+  };
+  await refreshAccess('#setupRefresh',true,'granted');
+  assert.ok(await page.isVisible('#pasteDone'));
+  await refreshAccess('#setupRefresh',false,'denied');
+  assert.ok(await page.isVisible('#allowPaste')&&await page.isVisible('#allowMic'));
   assert.ok(await page.isHidden('#windowControls'));
   assert.equal(await page.locator('header select,#welcome select').count(),0);
   assert.equal(await page.locator('#appPrefs .languages select').count(),2);
@@ -84,6 +98,15 @@ try {
   await page.click('#saveKey');
   assert.equal(await page.evaluate(()=>saved.hotkey),'Alt+Shift+Space');
   await page.click('#continue');
+  assert.ok(await page.isHidden('#setupRefresh'));
+  await refreshAccess('#accessHint .refreshPermissions',true,'granted');
+  assert.ok(await page.isHidden('#accessHint'));
+  await page.click('#settings');
+  await refreshAccess('#dictationPrefs .refreshPermissions',false,'denied');
+  assert.ok(await page.isVisible('#grantMic')&&await page.isVisible('#grant'));
+  await refreshAccess('#dictationPrefs .refreshPermissions',true,'granted');
+  assert.ok(await page.isHidden('.permissionActions'));
+  await page.keyboard.press('Escape');
   await page.click('#engine');
   await expectText('#language','English');
   await expectText('#appPrefs .languages .row:last-child label span','System default');
@@ -94,7 +117,7 @@ try {
   await page.waitForSelector('#continue:enabled');
   await expectText('#welcome h1','Настроим диктовку');
   assert.ok(await page.evaluate(()=>!calls.includes('request_permission')));
-  await expectText('#version','0.3.5');
+  await expectText('#version','0.3.6');
   await page.evaluate(()=>fire('status',{phase:'loading',progress:45}));
   assert.ok(await page.isDisabled('#continue'));
   await page.evaluate(()=>fire('status',{phase:'failed',message:'Нет сети'}));
@@ -276,7 +299,8 @@ try {
   await shot('indicator');
   assert.equal(await page.getAttribute('[data-pos=bottom]','aria-pressed'),'true');
   assert.equal(await page.getAttribute('[data-actions=always]','aria-pressed'),'true');
-  for(const pos of ['top','left','right','cursor','follow','bottom']){
+  assert.equal(await page.locator('[data-pos]').count(),5);
+  for(const pos of ['top','left','right','cursor','bottom']){
     await page.click('[data-pos='+pos+']');
     assert.equal(await page.evaluate(()=>saved.hud_position),pos);
     assert.equal(await page.locator('#hudPreview').getAttribute('data-placement'),pos);
@@ -291,6 +315,7 @@ try {
   }
   await page.goto(new URL('../ui/index.html?wayland',import.meta.url).href);
   await page.waitForSelector('#continue:enabled');
+  assert.equal(await page.locator('.refreshPermissions:not([hidden])').count(),0);
   assert.match(await page.textContent('#setupHelp'),/GNOME/);
   await page.click('#continue');
   await page.click('#accessHint button');
@@ -333,9 +358,21 @@ try {
     if(edge==='left')assert.ok(pill.x+pill.width<caption.x);
     if(edge==='right')assert.ok(caption.x+caption.width<pill.x);
   }
+  for(const edge of ['top','bottom']){
+    for(const cursor_dx of [-180,0,180]){
+      await page.evaluate(data=>fire('hud-layout',data),{edge,cursor_dx,actions:'always',epoch:7});
+      const pill=await page.locator('#pill').boundingBox();
+      const {bounds}=await page.evaluate(()=>window.lastBounds);
+      assert.equal(edge==='top'?pill.y:140-pill.y-pill.height,6);
+      assert.ok(Math.abs(bounds.x-pill.x)<1 && Math.abs(bounds.y-pill.y)<1);
+      const x=cursor_dx<0?10:cursor_dx>0?350-pill.width:180-pill.width/2;
+      assert.ok(Math.abs(x-pill.x)<1);
+    }
+  }
   for(const action of ['history','copy','insert']){
     await page.click('[data-action='+action+']');
     assert.deepEqual(await page.evaluate(()=>window.lastStop),{epoch:7,action});
+    assert.ok(await page.evaluate(()=>!document.querySelector('button:focus')));
   }
   await page.mouse.move(0,0);
   await page.evaluate(()=>fire('hud-layout',{edge:'bottom',actions:'hidden',epoch:8}));

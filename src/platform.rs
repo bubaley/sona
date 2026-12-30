@@ -1,7 +1,6 @@
 use crate::delivery::Delivery;
-use tauri::AppHandle;
 #[cfg(target_os = "linux")]
-use tauri::Manager;
+use tauri::{AppHandle, Manager};
 type Clipboard = std::sync::Mutex<Option<arboard::Clipboard>>;
 #[cfg(target_os = "macos")]
 pub use native::{mic_state, open_privacy};
@@ -45,29 +44,45 @@ pub fn prepare_linux(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-pub fn present(_app: &AppHandle, w: &tauri::WebviewWindow) {
-    #[cfg(target_os = "linux")]
-    let _ = w.show();
-    #[cfg(not(target_os = "linux"))]
-    let _ = w.set_ignore_cursor_events(true);
+// Called on the app's main thread once the HUD frame is positioned.
+pub fn present(w: &tauri::WebviewWindow) {
     #[cfg(target_os = "macos")]
-    {
-        let window = w.clone();
-        let _ = _app.run_on_main_thread(move || {
-            if let Ok(ptr) = window.ns_window() {
-                // The Tauri window owns this NSWindow for the lifetime of the closure.
-                unsafe { native::sona_present(ptr) };
-            }
-        });
+    if let Ok(ptr) = w.ns_window() {
+        // The Tauri window owns the HUD webview, AppKit hosts it in a
+        // nonactivating panel while the recording is visible.
+        unsafe { native::sona_present(ptr) };
     }
     #[cfg(target_os = "windows")]
+    let _ = w.set_ignore_cursor_events(true);
+    #[cfg(not(target_os = "macos"))]
     let _ = w.show();
+}
+
+pub fn hide_hud(w: &tauri::WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    let _ = w.run_on_main_thread(|| unsafe { native::sona_hide_hud() });
+    #[cfg(not(target_os = "macos"))]
+    let _ = w.hide();
+}
+
+#[cfg(target_os = "macos")]
+pub fn hud_bounds(w: &tauri::WebviewWindow, x: i32, y: i32, width: i32, height: i32) {
+    let _ = w.run_on_main_thread(move || unsafe { native::sona_hud_bounds(x, y, width, height) });
+}
+
+#[cfg(target_os = "macos")]
+pub fn hud_click() -> bool {
+    // Called only during the AppKit reopen callback.
+    unsafe { native::sona_hud_click() }
 }
 
 #[cfg(target_os = "macos")]
 mod native {
     unsafe extern "C" {
         pub fn sona_present(window: *mut std::ffi::c_void);
+        pub fn sona_hide_hud();
+        pub fn sona_hud_bounds(x: i32, y: i32, width: i32, height: i32);
+        pub fn sona_hud_click() -> bool;
         fn sona_mic() -> bool;
         fn sona_access(prompt: bool) -> bool;
         fn sona_paste(bytes: *const u8, len: usize, keep: bool) -> i32;

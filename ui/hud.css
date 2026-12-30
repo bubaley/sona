@@ -30,6 +30,10 @@ body[data-actions=hover] #pill:not(:hover):not(:focus-within) button{width:0;opa
 #bars{margin:0 6px}
 #message{margin:0 7px}
 body[data-edge=top]{flex-direction:column-reverse;justify-content:flex-end;padding:12px 10px 0}
+body.at-cursor{padding:0 10px 6px}
+body.at-cursor[data-edge=top]{padding:6px 10px 0}
+/* The 360px overlay leaves 170px of usable space either side of center. */
+body.at-cursor #pill{transform:translateX(clamp(calc(-170px + 50%),var(--cursor-dx),calc(170px - 50%)))}
 body.side{flex-direction:row;padding:0 12px}
 body[data-edge=left]{flex-direction:row-reverse}
 .side #signal{display:grid;grid-template-columns:repeat(3,26px);gap:0 5px;justify-items:center}

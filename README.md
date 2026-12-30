@@ -79,7 +79,7 @@ Sona checks GitHub Releases on startup, every 15 minutes and when you return to 
 
 A hold lasts at least 350 ms. Live captions are provisional. Sona transcribes the full recording when you finish and falls back to the finalized live transcript if the second pass returns nothing.
 
-In **Settings → Indicator**, choose the bottom (default), top, left or right edge of the display. **Follow** moves with your mouse and pauses when you approach the controls. **At start** stays where the pointer was when recording began. On Linux, precise placement requires a window manager that allows application positioning, such as XWayland.
+In **Settings → Indicator**, choose the bottom (default), top, left or right edge of the display. **At cursor** keeps the indicator near the pointer’s position at the start of recording. On macOS, you can click the controls without bringing Sona to the front. On Linux, precise placement requires a window manager that allows application positioning, such as XWayland.
 
 The timer buttons are always visible by default. Choose **On hover** or **Hidden** to keep just the waveform and timer. Each button finishes the recording and saves it in history.
 

@@ -17,6 +17,7 @@
     <button id="maximize" title="Развернуть окно"><i data-icon="maximize"></i></button>
   </div>
   <div class="brand" data-tauri-drag-region="deep"><i data-icon="brand"></i>Sona<span id="version"></span></div>
+  <button id="setupRefresh" data-tauri-drag-region="false" class="icon refreshPermissions" title="Проверить разрешения" hidden><i data-icon="retry"></i></button>
   <div class="tools">
     <button class="icon" title="Настройки" id="settings"><i data-icon="gear"></i></button>
   </div>
@@ -43,7 +44,7 @@
   </div>
 </section>
 <main>
-<div class="row banner" id="accessHint" hidden><i data-icon="lock"></i><span></span><button>Разрешить</button></div>
+<div class="row banner" id="accessHint" hidden><i data-icon="lock"></i><span></span><button>Разрешить</button><button class="icon refreshPermissions" title="Проверить разрешения" hidden><i data-icon="retry"></i></button></div>
 <div class="row banner" id="upgrade" role="status" hidden><i data-icon="retry"></i><span></span><button>Обновить</button></div>
 <section class="deck">
   <div class="grid"></div>
@@ -89,7 +90,7 @@
       </div>
       <p id="keysHelp"></p>
     </section>
-    <section><b><i data-icon="pencil"></i>Вставка текста</b>
+    <section><div class="row"><b><i data-icon="pencil"></i>Вставка текста</b><button class="icon refreshPermissions" title="Проверить разрешения" hidden><i data-icon="retry"></i></button></div>
       <p id="pasteHelp">После диктовки по сочетанию клавиш текст появится у курсора.</p>
       <div id="permission" hidden><p id="permissionText"></p>
         <details id="pasteRecovery" hidden>
@@ -125,7 +126,6 @@
         <button data-pos="top"><i></i>Сверху</button>
         <button data-pos="left"><i></i>Слева</button>
         <button data-pos="right"><i></i>Справа</button>
-        <button data-pos="follow"><i data-icon="cursor"></i>За мышью</button>
         <button data-pos="cursor"><i data-icon="pin"></i>У курсора</button>
       </div>
       <p id="positionHelp"></p>

@@ -24,10 +24,14 @@ function layout(data){
   epoch=data.epoch;
   document.body.dataset.edge=data.edge;
   document.body.dataset.actions=data.actions;
+  document.body.classList.toggle('at-cursor',Number.isFinite(data.cursor_dx));
+  document.body.style.setProperty('--cursor-dx',(data.cursor_dx??0)+'px');
   document.body.classList.toggle('side',data.edge==='left'||data.edge==='right');
   measure();
 }
 const actions=document.querySelectorAll('#signal button');
+// Preserve the editor's focus even on pointer-down, before click is dispatched.
+$('#signal').onmousedown=e=>e.preventDefault();
 for(const button of actions)button.onclick=async()=>{
   for(const b of actions)b.disabled=true;
   try{await invoke('stop_dictation',{action:button.dataset.action,epoch});}

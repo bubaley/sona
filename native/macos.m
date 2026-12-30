@@ -37,6 +37,8 @@ void sona_open_privacy(bool mic) {
 // Some editors expose no editable accessibility element. Post the same Cmd+V
 // as a physical keyboard, without reading the target field or retrying input.
 static bool postPaste(void) {
+    // Never send a transcript to Sona's own search field.
+    if (NSRunningApplication.currentApplication.active) return false;
     CGEventRef down = CGEventCreateKeyboardEvent(NULL, 9, true);
     CGEventRef up = CGEventCreateKeyboardEvent(NULL, 9, false);
     bool ok = down && up;
@@ -106,11 +108,91 @@ int sona_paste(const uint8_t *bytes, size_t length, bool keep) {
     }
 }
 
+// A non-key NSWindow can still activate Sona and pull its main window in
+// front of the editor. Create a real nonactivating panel from the outset.
+@interface SonaRecordingPanel : NSPanel
+@property(nonatomic) NSRect controls;
+@property(nonatomic,strong) NSTimer *hitTimer;
+@end
+
+@implementation SonaRecordingPanel
+- (BOOL)canBecomeKeyWindow { return NO; }
+- (BOOL)canBecomeMainWindow { return NO; }
+
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithContentRect:frame
+        styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+        backing:NSBackingStoreBuffered defer:NO];
+    if (self) {
+        self.level = NSStatusWindowLevel;
+        self.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
+            NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
+        self.hidesOnDeactivate = NO;
+        self.becomesKeyOnlyIfNeeded = YES;
+        self.releasedWhenClosed = NO;
+        self.opaque = NO;
+        self.backgroundColor = NSColor.clearColor;
+        self.hasShadow = NO;
+        self.acceptsMouseMovedEvents = YES;
+        self.ignoresMouseEvents = YES;
+    }
+    return self;
+}
+
+// Screen coordinates in AppKit use a bottom-left origin. WebKit sends the
+// measured control rect in points relative to the top left of the panel.
+- (void)updateHitArea {
+    NSPoint point = self.mouseLocationOutsideOfEventStream;
+    point.y = NSHeight(self.frame) - point.y;
+    BOOL ignore = !NSPointInRect(point, self.controls);
+    if (ignore != self.ignoresMouseEvents) self.ignoresMouseEvents = ignore;
+}
+
+- (void)setControls:(NSRect)rect {
+    _controls = rect;
+    if (NSIsEmptyRect(rect)) {
+        [self.hitTimer invalidate];
+        self.hitTimer = nil;
+        self.ignoresMouseEvents = YES;
+        return;
+    }
+    [self updateHitArea];
+    if (!self.hitTimer) {
+        __weak SonaRecordingPanel *panel = self;
+        self.hitTimer = [NSTimer scheduledTimerWithTimeInterval:1.0/40 repeats:YES
+            block:^(__unused NSTimer *timer) { [panel updateHitArea]; }];
+    }
+}
+@end
+
+// One HUD webview for the lifetime of the app. Keep Tauri's window hidden
+// and use it only as the geometry source. All access is on the main thread.
+static SonaRecordingPanel *hudPanel;
+
+static void preparePanel(NSWindow *win) {
+    if (!hudPanel) {
+        hudPanel = [[SonaRecordingPanel alloc] initWithFrame:win.frame];
+        NSView *content = win.contentView;
+        win.contentView = [[NSView alloc] initWithFrame:content.bounds];
+        hudPanel.contentView = content;
+    }
+    [hudPanel setFrame:win.frame display:NO];
+}
+
 void sona_present(void *ptr) {
-    NSWindow *win = (__bridge NSWindow *)ptr;
-    win.level = NSStatusWindowLevel;
-    win.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
-        NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
-    win.ignoresMouseEvents = YES;
-    [win orderFrontRegardless];
+    preparePanel((__bridge NSWindow *)ptr);
+    [hudPanel orderFrontRegardless];
+}
+
+void sona_hud_bounds(int x, int y, int width, int height) {
+    hudPanel.controls = NSMakeRect(x,y,width,height);
+}
+
+void sona_hide_hud(void) {
+    hudPanel.controls = NSZeroRect;
+    [hudPanel orderOut:nil];
+}
+
+bool sona_hud_click(void) {
+    return hudPanel && NSApp.currentEvent.window == hudPanel;
 }

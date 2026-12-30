@@ -127,6 +127,7 @@ struct Service {
     epoch: AtomicU64,
     action: Mutex<Action>,
     layout: Mutex<hud::Layout>,
+    #[cfg(target_os = "windows")]
     bounds: Mutex<hud::Bounds>,
 }
 
@@ -165,6 +166,7 @@ impl Service {
             epoch: AtomicU64::new(0),
             action: Default::default(),
             layout: Default::default(),
+            #[cfg(target_os = "windows")]
             bounds: Default::default(),
         })
     }
@@ -271,7 +273,10 @@ impl Service {
             *s = Status::new(if mic { "starting" } else { "importing" });
             if mic {
                 *self.action.lock().unwrap() = Action::Auto;
-                *self.bounds.lock().unwrap() = Default::default();
+                #[cfg(target_os = "windows")]
+                {
+                    *self.bounds.lock().unwrap() = Default::default();
+                }
                 *self.stop.lock().unwrap() = Some(tx);
             }
             let _ = app.emit("status", s.clone());
@@ -280,7 +285,7 @@ impl Service {
         if mic {
             hud::show(app, epoch, &prefs);
         } else if let Some(hud) = app.get_webview_window("hud") {
-            let _ = hud.hide();
+            platform::hide_hud(&hud);
         }
         let (this, app) = (self.clone(), app.clone());
         thread::spawn(move || {
@@ -305,7 +310,7 @@ impl Service {
                     if this.epoch.load(Ordering::SeqCst) == epoch
                         && let Some(hud) = check.get_webview_window("hud")
                     {
-                        let _ = hud.hide();
+                        platform::hide_hud(&hud);
                     }
                 });
             }
@@ -652,11 +657,10 @@ fn shortcut(app: &AppHandle) -> Option<u64> {
 }
 
 fn main() {
-    // GNOME does not let a native Wayland toplevel choose its position. Prefer
+    // A native Wayland toplevel cannot choose a global position. Prefer
     // XWayland for the non-activating HUD when present. Input still uses portals.
     #[cfg(target_os = "linux")]
     if keys::wayland()
-        && gnome::desktop()
         && std::env::var_os("DISPLAY").is_some()
         && std::env::var_os("GDK_BACKEND").is_none()
     {
@@ -786,7 +790,7 @@ fn main() {
         .expect("Sona failed to start")
         .run(|app, event| {
             #[cfg(target_os = "macos")]
-            if matches!(event, tauri::RunEvent::Reopen { .. }) {
+            if matches!(event, tauri::RunEvent::Reopen { .. }) && !platform::hud_click() {
                 reveal(app);
             }
             if let tauri::RunEvent::ExitRequested { api, code, .. } = event
@@ -835,6 +839,23 @@ mod tests {
             assert_eq!(saved.ui_language(), language);
             assert_eq!(saved.lang, "uk");
         }
+    }
+
+    #[test]
+    fn retired_follow_setting_keeps_the_rest_of_the_profile() {
+        let saved: Preferences = serde_json::from_value(serde_json::json!({
+            "hud_position": "follow", "hud_actions": "hover", "lang": "uk",
+            "copy_after": true, "onboarded": true
+        }))
+        .unwrap();
+        assert_eq!(saved.hud_position, hud::Position::Cursor);
+        assert_eq!(saved.hud_actions, hud::Actions::Hover);
+        assert!(saved.copy_after && saved.onboarded);
+        assert_eq!(saved.lang, "uk");
+        assert_eq!(
+            serde_json::to_value(saved).unwrap()["hud_position"],
+            "cursor"
+        );
     }
 
     #[test]

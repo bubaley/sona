@@ -5,7 +5,7 @@ Unicode true
 !define webkey "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define uninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sona"
 Name "Sona"
-OutFile "/out/Sona-0.3.5-windows-x64-setup.exe"
+OutFile "/out/Sona-0.3.6-windows-x64-setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\Sona"
 SetCompressor /SOLID lzma
@@ -55,7 +55,7 @@ Section
   CreateShortcut "$SMPROGRAMS\Sona.lnk" "$INSTDIR\Sona.exe"
   CreateShortcut "$DESKTOP\Sona.lnk" "$INSTDIR\Sona.exe"
   WriteRegStr HKCU "${uninstallKey}" "DisplayName" "Sona"
-  WriteRegStr HKCU "${uninstallKey}" "DisplayVersion" "0.3.5"
+  WriteRegStr HKCU "${uninstallKey}" "DisplayVersion" "0.3.6"
   WriteRegStr HKCU "${uninstallKey}" "DisplayIcon" "$INSTDIR\Sona.exe"
   WriteRegStr HKCU "${uninstallKey}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
