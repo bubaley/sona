@@ -11,7 +11,7 @@ try {
   page.on('pageerror',err=>errors.push(err.message));
   await page.addInitScript(()=>{
     const listeners={};
-    const settings={lang:'ru',auto_paste:true};
+    const settings=window.saved={lang:'ru',auto_paste:true,show_tray:true,clipboard:'on_failure',onboarded:false};
     const status={phase:'idle',progress:0,message:''};
     let entries=[];
     window.fire=(evt,payload)=>listeners[evt]?.({payload});
@@ -19,9 +19,13 @@ try {
     window.__TAURI__={
       core:{invoke:async(cmd,args)=>{
         calls.push(cmd);
-        if(cmd==='snapshot')return {settings,status,platform:'macos',dir:'/tmp/audio',shortcut:true,access:false};
+        if(cmd==='snapshot')return {version:'0.2.0',tray:true,autostart:false,mic:'granted',settings,status,platform:'macos',dir:'/tmp/audio',shortcut:true,access:false};
         if(cmd==='entries')return entries;
-        if(cmd==='access')return false;
+        if(cmd==='permissions')return {access:false,mic:'granted'};
+        if(cmd==='save_settings')Object.assign(settings,args.settings);
+        if(cmd==='autostart')return args.enabled;
+        if(cmd==='check_update')return window.newVersion||null;
+        if(cmd==='install_update')throw new Error('test failure');
         if(cmd==='remove')entries=entries.filter(item=>item.id!==args.id);
         if(cmd==='toggle'){
           status.phase=status.phase==='idle'?'recording':'idle';
@@ -41,7 +45,18 @@ try {
   const shot=async name=>page.screenshot({path:new URL(name+'.png',out).pathname});
   const expectText=async (selector,text)=>assert.equal(await page.textContent(selector),text);
   await load('index');
-  await page.waitForSelector('#record:enabled',{timeout:3000});
+  await page.waitForSelector('#continue:enabled',{timeout:3000});
+  await shot('welcome');
+  await expectText('#version','0.2.0');
+  await page.evaluate(()=>fire('status',{phase:'loading',progress:45}));
+  assert.ok(await page.isDisabled('#continue'));
+  await page.evaluate(()=>fire('status',{phase:'failed',message:'Нет сети'}));
+  await page.click('#retryModel');
+  await page.evaluate(()=>fire('status',{phase:'idle'}));
+  await page.click('#allowPaste');
+  assert.ok(await page.evaluate(()=>calls.includes('request_permission')));
+  await page.click('#continue');
+  await page.waitForSelector('#accessHint');
   await page.waitForTimeout(300);
   await shot('home');
   await page.click('#record');
@@ -66,6 +81,18 @@ try {
   await page.click('#settings');
   await shot('settings');
   assert.ok(await page.isVisible('#permission'));
+  await page.selectOption('#clipboard','never');
+  await page.click('#appTab');
+  await page.waitForTimeout(250);await shot('app-settings');
+  await page.click('#tray');await page.click('#autostart');
+  assert.ok(await page.isChecked('#autostart'));
+  assert.ok(await page.evaluate(()=>!saved.show_tray&&saved.clipboard==='never'));
+  await page.evaluate(()=>window.newVersion='0.3.0');
+  await page.click('#checkUpdate');
+  await expectText('#checkUpdate','Установить 0.3.0');
+  await page.click('#checkUpdate');
+  assert.ok(await page.evaluate(()=>calls.includes('install_update')));
+  await page.click('#dictationTab');
   await page.click('#paste');
   await page.waitForSelector('#permission',{state:'hidden'});
   await page.keyboard.press('Escape');
@@ -79,7 +106,7 @@ try {
   await page.evaluate(()=>fire('status',{phase:'loading',progress:54}));
   await shot('loading');
   await page.setViewportSize({width:640,height:530});
-  await load('index');await page.waitForSelector('#record:enabled');
+  await load('index');await page.click('#continue');await page.waitForSelector('#record:enabled');
   await shot('small');
   await page.setViewportSize({width:360,height:140});
   await load('hud');

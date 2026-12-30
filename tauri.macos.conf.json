@@ -2,7 +2,7 @@
   "app": {
     "windows": [
       {
-        "label": "main", "title": "Sona", "width": 900, "height": 672,
+        "label": "main", "visible": false, "title": "Sona", "width": 900, "height": 672,
         "minWidth": 640, "minHeight": 530, "center": true, "theme": "Dark",
         "titleBarStyle": "Overlay", "hiddenTitle": true, "trafficLightPosition": { "x": 22, "y": 24 },
         "backgroundColor": "#101012"

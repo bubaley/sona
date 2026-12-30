@@ -21,3 +21,4 @@
 *.onnx*
 *.tpar*
 *.log
+/release-assets

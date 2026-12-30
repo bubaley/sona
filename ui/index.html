@@ -8,9 +8,9 @@
   <script defer src="icons.js"></script>
   <script defer src="main.js"></script>
 </head>
-<body>
+<body class="boot">
 <header data-tauri-drag-region>
-  <div class="brand" data-tauri-drag-region><i data-icon="brand"></i>Sona</div>
+  <div class="brand" data-tauri-drag-region><i data-icon="brand"></i>Sona<span id="version"></span></div>
   <div class="tools">
     <label class="locale"><i data-icon="globe"></i><span id="language">Русский</span><i data-icon="down"></i>
       <select id="lang" aria-label="Язык распознавания">
@@ -21,7 +21,29 @@
     <button class="icon" title="Настройки" id="settings"><i data-icon="gear"></i></button>
   </div>
 </header>
+<section id="welcome" hidden>
+  <div class="welcome-inner">
+    <i data-icon="brand"></i>
+    <h1>Настроим диктовку</h1>
+    <p>Речь распознаётся на устройстве. Аудио остаётся у вас.</p>
+    <div class="steps">
+      <div class="step"><i data-icon="chip"></i><div><b>Модель TinyASR</b><p id="downloadInfo"></p><div id="loadTrack"><div></div></div></div>
+        <button class="secondary" id="retryModel" hidden>Повторить</button><i data-icon="check" id="modelDone" hidden></i>
+      </div>
+      <div class="step" id="micStep"><i data-icon="mic"></i><div><b>Микрофон</b><p>Для записи голоса по вашей команде</p></div>
+        <button class="secondary" id="allowMic">Разрешить</button><i data-icon="check" id="micDone" hidden></i>
+      </div>
+      <div class="step" id="pasteStep"><i data-icon="copy"></i><div><b>Автовставка</b><p>Включите Sona в «Универсальном доступе»</p></div>
+        <button class="secondary" id="allowPaste">Разрешить</button><i data-icon="check" id="pasteDone" hidden></i>
+      </div>
+    </div>
+    <button class="light" id="continue" disabled>Подготовка…</button>
+    <p id="skipNote">Разрешения можно выдать позже в настройках.</p>
+  </div>
+</section>
 <main>
+<div class="row banner" id="accessHint" hidden><i data-icon="lock"></i><span></span><button>Разрешить</button></div>
+<div class="row banner" id="upgrade" hidden><i data-icon="retry"></i><span></span><button>Подробнее</button></div>
 <section class="deck">
   <div class="grid"></div>
   <div class="clock"><span id="timer">00:00</span></div>
@@ -53,18 +75,37 @@
   <div id="noresults" hidden>Ничего не найдено <button id="reset">Сбросить фильтры</button></div>
 </section>
 </main>
-<footer><span><i data-icon="lock"></i>Записи хранятся на этом устройстве</span><button id="accessHint" hidden>Разрешить автовставку<i data-icon="down"></i></button><button id="engine"><i data-icon="chip"></i><span>TinyASR</span></button></footer>
+<footer><span><i data-icon="lock"></i>Записи хранятся на этом устройстве</span><button id="engine"><i data-icon="chip"></i><span>TinyASR</span></button></footer>
 <div id="drop" hidden><i data-icon="import"></i><strong>Отпустите файл для распознавания</strong></div>
 <div role="status" id="toast" hidden></div>
 <dialog id="prefs">
   <div class="row"><h2>Настройки</h2><button class="icon dismiss" title="Закрыть"><i data-icon="close"></i></button></div>
-  <section><div class="row"><b>Диктовка</b><kbd></kbd></div><p id="keysHelp">Нажмите и отпустите, чтобы начать диктовку. Нажмите ещё раз, чтобы закончить. Или удерживайте сочетание, пока говорите, и отпустите для вставки.</p></section>
-  <section><label class="row"><b>Вставлять текст автоматически</b><input type="checkbox" id="paste"></label>
-    <p>При диктовке по сочетанию клавиш Sona скопирует текст и вставит его в исходное приложение.</p>
-    <div id="permission" hidden><p id="permissionText"></p><button id="grant">Разрешить вставку</button></div>
-  </section>
-  <section><div class="row"><b>TinyASR · Telegram</b><span id="modelState"></span></div><p id="modelDetails">Распознавание на устройстве. После загрузки модели интернет не нужен.</p></section>
-  <section><b>Хранение записей</b><p>Аудио и текст сохраняются до удаления. Закрытие окна оставляет Sona работать в фоне.</p><code id="directory"></code></section>
+  <div class="switcher"><button id="dictationTab" aria-pressed="true">Диктовка</button><button id="appTab" aria-pressed="false">Приложение</button></div>
+  <div id="dictationPrefs">
+    <section><div class="row"><b>Сочетание клавиш</b><kbd></kbd></div><p id="keysHelp">Нажмите один раз для начала и ещё раз для остановки. Или удерживайте, пока говорите, и отпустите для вставки.</p></section>
+    <section><label class="row"><b>Вставлять текст автоматически</b><input type="checkbox" id="paste"></label>
+      <p>При диктовке по сочетанию клавиш Sona вставит текст в исходное приложение.</p>
+      <div id="permission" hidden><p id="permissionText"></p><button id="grant">Разрешить вставку</button></div>
+      <button class="secondary" id="grantMic" hidden>Разрешить микрофон</button>
+    </section>
+    <section><label class="row"><b>Копировать текст</b><select id="clipboard">
+        <option value="always">Всегда</option><option value="on_failure">При неудачной вставке</option><option value="never">Никогда</option>
+      </select></label><p id="copyHelp"></p></section>
+    <section><div class="row"><b>TinyASR · Telegram</b><span id="modelState"></span></div><p id="modelDetails"></p></section>
+  </div>
+  <div id="appPrefs" hidden>
+    <section>
+      <label class="row"><b>Запускать при входе в систему</b><input type="checkbox" id="autostart"></label>
+      <p id="loginHelp">Sona запустится в фоне, без окна и записи.</p>
+      <label class="row tray"><b id="trayLabel">Показывать значок в трее</b><input type="checkbox" id="tray"></label>
+      <p id="backgroundHelp">После закрытия окна диктовка работает по сочетанию клавиш. Чтобы вернуться, откройте Sona снова.</p>
+    </section>
+    <section><b>Хранение записей</b><p>Аудио и текст сохраняются до удаления.</p><code id="directory"></code></section>
+    <section><div class="row"><b id="about">Sona</b><button class="secondary" id="checkUpdate">Проверить обновления</button></div>
+      <p id="updateInfo" role="status">Обновления проверяются автоматически.</p></section>
+    <section class="row"><button id="quit">Завершить Sona</button></section>
+  </div>
+  <p id="prefsError" role="alert" hidden></p>
 </dialog>
 <dialog id="confirm"><h2>Удалить запись?</h2><p>Аудио и текст будут удалены из Sona. Исходный файл останется на месте.</p>
   <div class="row"><button class="secondary dismiss">Отмена</button><button class="light" id="delete">Удалить</button></div>

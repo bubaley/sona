@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Sona",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "identifier": "local.sona.dictation",
   "build": { "frontendDist": "./ui" },
   "app": {
@@ -9,7 +9,7 @@
     "macOSPrivateApi": true,
     "windows": [
       {
-        "label": "main", "title": "Sona", "width": 900, "height": 672,
+        "label": "main", "visible": false, "title": "Sona", "width": 900, "height": 672,
         "minWidth": 640, "minHeight": 530, "center": true, "theme": "Dark",
         "backgroundColor": "#101012"
       },
@@ -29,11 +29,18 @@
       ]
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZGQzg3MzZGMEEyQjA0MDMKUldRREJDc0tiM1BJYnlXODdyVG9lQWpRc0ppLy95b09DcmVsM2FyQ2R0OFZoNHJJais3K2RtbU4K",
+      "endpoints": ["https://github.com/bubaley/sona/releases/latest/download/latest.json"]
+    }
+  },
   "bundle": {
+    "createUpdaterArtifacts": true,
     "active": true,
     "targets": ["app","nsis","deb"],
     "icon": ["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.icns","icons/icon.ico"],
-    "macOS": { "minimumSystemVersion": "12.0" },
+    "macOS": { "minimumSystemVersion": "12.0", "signingIdentity":"-", "entitlements":"Entitlements.plist" },
     "category": "Productivity",
     "resources": { "vendor/tinyasr/LICENSE": "licenses/TinyASR.txt", "packaging/THIRD-PARTY-NOTICES.txt": "licenses/THIRD-PARTY-NOTICES.txt" }
   }

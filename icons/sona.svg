@@ -4,7 +4,7 @@
  <linearGradient id="b" x2="0" y2="1"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#c5c6cb"/></linearGradient>
 </defs>
 <rect x="72" y="72" width="880" height="880" rx="211" fill="url(#a)" stroke="#464648" stroke-width="6"/>
-<g fill="url(#b)" transform="translate(512 512) skewX(-11)" >
+<g fill="url(#b)" transform="translate(512 512) skewX(-11) scale(.8)" >
 <rect x="-305" y="-75" width="86" height="150" rx="43"/>
 <rect x="-174" y="-211" width="86" height="422" rx="43"/>
 <rect x="-43" y="-303" width="86" height="606" rx="43"/>

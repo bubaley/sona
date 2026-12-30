@@ -17,7 +17,8 @@ cp -R /fixtures/models "$dir"/
 cp /out/sona-linux-x64 "$HOME/sona"
 chmod +x "$HOME/sona"
 ldd ./sona | grep 'not found' && exit 1 || true
-./sona &
+echo '{"show_tray":false,"onboarded":true}' > "$dir/settings.json"
+./sona --background &
 pid=$!
 for n in $(seq 1 50); do
   kill -0 "$pid"

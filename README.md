@@ -6,18 +6,23 @@ Local desktop dictation in Russian, English and Ukrainian. The Rust backend uses
 
 Choose a language before recording or importing. The first launch downloads about 36 MB from [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR). A pinned revision and SHA-256 checks protect the cache. Speech recognition then works offline. Microphone and file audio stay on the device.
 
-1. Put the caret in the destination app. Press Option+Shift+Space on macOS, Alt+Shift+Space on Windows or X11. Tap again to finish, or hold the shortcut for at least 350 ms and release to finish. Capture starts immediately. Short live captions are provisional. A second pass uses the complete recording. If that pass returns nothing, Sona uses the finalized live transcript. A check mark confirms copying to the clipboard.
-2. Dictation replaces the clipboard contents with the transcript. With automatic paste enabled, Sona also sends a paste command if the target is still active. The target check is per application on macOS and per window on Windows and X11. A newly focused field in the same target may still receive the paste. Sona cannot confirm that another app accepted the text.
-3. Starting from the main button records to history and the clipboard. Drag one local audio file into the main window or use Import. Imported files go to history without pasting. WAV, MP3, AAC in M4A, Ogg Opus and FLAC have been exercised with a synthesized Russian sentence.
-4. Use history to play audio, filter, search, copy, delete or retry with the selected language. A successful retry replaces the old transcript. Closing the window keeps the app running. Open it again from the tray or dock and use the tray menu to quit.
+1. Put the caret in the destination app. Press Option+Shift+Space on macOS, Alt+Shift+Space on Windows or X11. Tap again to finish, or hold the shortcut for at least 350 ms and release to finish. Short live captions are provisional. A second pass uses the complete recording. If that pass returns nothing, Sona uses the finalized live transcript.
+2. Dictation from the shortcut can insert into the original target. On macOS, grant Microphone and Accessibility during setup or use the permission notice above the recorder. Sona checks the focused element, caret and inserted text range where supported. Some editors do not expose this information. Sona skips insertion if the field is unavailable or changed. Windows and X11 check the active window but cannot confirm the exact field or insertion. Elevated Windows apps may reject input.
+3. Choose automatic copying under Settings → Dictation. **On failure** (default) copies when insertion fails, is skipped or cannot be verified. **Always** replaces the clipboard after every successful dictation. **Never** leaves it untouched. In this mode, macOS and Windows attempt direct input and Linux keeps the text in history because its paste shortcut needs the clipboard. The main record button saves to history and follows the copy setting without inserting elsewhere.
+4. Drag one local audio file into the main window or use Import. Imported files go to history without pasting or copying. WAV, MP3, AAC in M4A, Ogg Opus and FLAC have been exercised with a synthesized Russian sentence. History supports playback, search, filters, manual copy, deletion and retry with the selected language. A successful retry replaces the old transcript.
+5. Closing the main window keeps shortcuts available and hides the Dock icon on macOS. Settings → Application has separate controls for launch at login (off by default) and the tray icon (on by default). Login launches Sona in the background without activating the microphone. Open Sona again to restore the window. Quit from Settings or the tray.
 
-On macOS, grant Microphone access on the first recording. For automatic paste click the permission button in Sona, then allow Sona under System Settings → Privacy & Security → Accessibility. Without permission, use Command+V. On Windows, elevated apps may reject paste from a normal process. On Linux, X11 supports global keys and paste. For Wayland, start Sona and bind `sona --toggle` to a system shortcut for the running app. Use Ctrl+V or copy from history. Clipboard integration depends on compositor support.
+For Wayland, start Sona and bind `sona --toggle` to a system shortcut for the running app. Use Ctrl+V or copy from history. Clipboard integration depends on compositor support.
 
-## Packages
+## Packages and updates
 
-- Apple Silicon, macOS 12 or later. The local .app is ad-hoc signed, without notarization.
-- Windows x64. The per-user installer includes WebView2Loader and the Microsoft WebView2 bootstrapper for systems missing the runtime. The installer is unsigned.
-- Debian 12 x64 with WebKitGTK 4.1. Install with `sudo apt install ./Sona-0.1.1-linux-amd64.deb` in the downloads folder. Other distributions need equivalent runtime libraries.
+Choose the installer for your system in [Releases](https://github.com/bubaley/sona/releases/latest).
+
+- Apple Silicon, macOS 12 or later. Open the DMG and drag Sona to Applications. The app is ad-hoc signed, without Apple notarization. macOS may require approval in Privacy & Security and a fresh grant of Accessibility after updates.
+- Windows x64. Run the NSIS installer ending in `-setup.exe`. The app uses WebView2. The installer does not have a Windows publisher certificate.
+- Linux x64. Make the AppImage executable or run `sudo apt install ./Sona-0.2.0-linux-amd64.deb` in the downloads folder on Ubuntu 24.04. A desktop session and audio input are required.
+
+Sona checks GitHub Releases at startup and every six hours. Use Settings → Application to check manually or install an available version while idle. The app verifies the update signature with its embedded public key before installation and restart. You do not need to download the signatures, manifest or macOS update archive manually.
 
 ## Local data
 
@@ -37,7 +42,9 @@ npm run test:ui
 BROWSER=chromium npm run test:ui
 ```
 
-For a native release run `npm run build -- --ci --bundles app` on macOS, using `nsis` on Windows or `deb` on Linux. A manual GitHub Actions workflow builds artifacts without publishing a release. The packaging directory also contains installer definitions used for local cross-builds.
+For a local build without an update signing key use `npm run build -- --ci --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'` on macOS, using `nsis` on Windows or `deb` on Linux. The packaging directory also contains installer definitions used for local cross-builds.
+
+GitHub Actions runs tests and native builds on all three platforms. Pull requests do not receive release credentials. Main builds use the repository secret `TAURI_SIGNING_PRIVATE_KEY` and package signed update assets. Each new version publishes once after all platforms pass, with a matching `latest.json`. Bump Cargo.toml, tauri.conf.json, package.json, both lockfiles and local installer definitions together. A fork needs its own key pair, public key and release endpoint. Keep the private key outside the checkout.
 
 On macOS, `sh scripts/test-asr.sh` uses the Milena system voice and FFmpeg to generate fixtures, then exercises the model cache, five formats and live recognition. For a Linux end-to-end test place the release ELF at `dist/sona-linux-x64`, generate those fixtures, build the test image with `docker build --platform linux/amd64 -t sona-tests:bookworm - < tests/linux.Dockerfile`, and run `sh scripts/test-linux.sh`. This test uses Xvfb, a synthetic PulseAudio monitor and a disposable GTK input in a network-isolated container.
 

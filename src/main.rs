@@ -1,6 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio;
+mod delivery;
+mod updates;
+use delivery::ClipboardMode;
+use tauri_plugin_autostart::ManagerExt;
 mod gesture;
 mod history;
 mod model;
@@ -30,15 +34,22 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 use uuid::Uuid;
 
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
 struct Preferences {
     lang: String,
     auto_paste: bool,
+    clipboard: ClipboardMode,
+    show_tray: bool,
+    onboarded: bool,
 }
 impl Default for Preferences {
     fn default() -> Self {
         Self {
             lang: "ru".into(),
             auto_paste: true,
+            clipboard: ClipboardMode::default(),
+            show_tray: true,
+            onboarded: false,
         }
     }
 }
@@ -341,28 +352,18 @@ impl Service {
         }
         item.save(dir)?;
         if let Job::Dictate(target) = job {
-            self.copy(&item.text)
-                .context("Текст сохранён. Не удалось скопировать")?;
-            if prefs.auto_paste && target != 0 {
-                // Let the shortcut modifiers come up before injecting paste.
-                thread::sleep(Duration::from_millis(140));
-                if platform::paste(target) {
-                    return Ok("Текст скопирован".into());
-                }
-            }
-            return Ok(if cfg!(target_os = "macos") {
-                "Текст скопирован · ⌘V"
-            } else {
-                "Текст скопирован · Ctrl+V"
-            }
-            .into());
+            let target = target.filter(|_| prefs.auto_paste);
+            return Ok(prefs
+                .clipboard
+                .deliver(&item.text, target, |text| self.copy(text))
+                .into());
         }
         Ok("Расшифровка сохранена".into())
     }
 }
 
 enum Job {
-    Dictate(platform::Target),
+    Dictate(Option<platform::Target>),
     Import(PathBuf),
     Retry(Uuid),
 }
@@ -379,28 +380,77 @@ fn mounted(window: tauri::WebviewWindow, state: State<Shared>) {
 }
 
 #[tauri::command]
-fn snapshot(state: State<Shared>) -> serde_json::Value {
+fn snapshot(app: AppHandle, state: State<Shared>) -> serde_json::Value {
     serde_json::json!({"status":state.status.lock().unwrap().clone(),"settings":state.prefs.lock().unwrap().clone(),
+        "version":app.package_info().version.to_string(),"autostart":app.autolaunch().is_enabled().ok(),
+        "tray":app.tray_by_id("sona").is_some(),"mic":platform::mic_state(),
         "shortcut":state.shortcut.load(Ordering::Relaxed),"access":platform::access(false),"platform":std::env::consts::OS,"dir":state.history})
 }
 
 #[tauri::command]
-fn save_settings(state: State<Shared>, settings: Preferences) -> Response<()> {
+fn save_settings(app: AppHandle, state: State<Shared>, settings: Preferences) -> Response<()> {
     if !matches!(settings.lang.as_str(), "ru" | "en" | "uk") {
         return Err("Неизвестный язык".into());
     }
     let mut prefs = state.prefs.lock().unwrap();
     let mut file = tempfile::NamedTempFile::new_in(&state.root).map_err(message)?;
     serde_json::to_writer(&mut file, &settings).map_err(message)?;
-    file.persist(state.root.join("settings.json"))
-        .map_err(message)?;
+    let tray = app
+        .tray_by_id("sona")
+        .filter(|_| prefs.show_tray != settings.show_tray);
+    if let Some(icon) = &tray {
+        icon.set_visible(settings.show_tray).map_err(message)?;
+    }
+    if let Err(e) = file.persist(state.root.join("settings.json")) {
+        if let Some(icon) = tray {
+            let _ = icon.set_visible(prefs.show_tray);
+        }
+        return Err(message(e));
+    }
     *prefs = settings;
     Ok(())
 }
 
 #[tauri::command]
-fn access(prompt: bool) -> bool {
-    platform::access(prompt)
+fn permissions() -> serde_json::Value {
+    serde_json::json!({"access":platform::access(false),"mic":platform::mic_state()})
+}
+#[tauri::command]
+async fn request_permission(app: AppHandle, mic: bool) -> Response<()> {
+    #[cfg(target_os = "macos")]
+    {
+        if mic && platform::mic_state() == "ask" {
+            tauri::async_runtime::spawn_blocking(platform::microphone)
+                .await
+                .map_err(message)?;
+        } else {
+            app.run_on_main_thread(move || {
+                if !mic {
+                    platform::access(true);
+                }
+                platform::open_privacy(mic);
+            })
+            .map_err(message)?;
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, mic);
+    Ok(())
+}
+#[tauri::command]
+fn autostart(app: AppHandle, enabled: bool) -> Response<bool> {
+    let launcher = app.autolaunch();
+    if enabled {
+        launcher.enable()
+    } else {
+        launcher.disable()
+    }
+    .map_err(message)?;
+    launcher.is_enabled().map_err(message)
+}
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0)
 }
 #[tauri::command]
 fn download(app: AppHandle, state: State<Shared>) {
@@ -408,7 +458,7 @@ fn download(app: AppHandle, state: State<Shared>) {
 }
 #[tauri::command]
 fn toggle(app: AppHandle, state: State<Shared>) -> Response<()> {
-    state.start(&app, Job::Dictate(0)).map(|_| ())
+    state.start(&app, Job::Dictate(None)).map(|_| ())
 }
 #[tauri::command]
 fn entries(state: State<Shared>) -> Response<Vec<Entry>> {
@@ -463,13 +513,17 @@ fn import(app: &AppHandle, path: &Path) {
 }
 fn reveal(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
+        #[cfg(target_os = "macos")]
+        let _ = app.set_dock_visibility(true);
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
 }
 fn shortcut(app: &AppHandle) -> Option<u64> {
-    let target = platform::target();
+    let service = app.state::<Shared>();
+    let idle = service.status.lock().unwrap().phase == "idle";
+    let target = (idle && service.prefs.lock().unwrap().auto_paste).then(platform::target);
     match app.state::<Shared>().start(app, Job::Dictate(target)) {
         Ok(started) => started,
         Err(err) => {
@@ -485,17 +539,28 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if args.iter().any(|a| a == "--toggle") {
                 shortcut(app);
-            } else {
+            } else if !args.iter().any(|a| a == "--background") {
                 reveal(app);
             }
         }))
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .arg("--background")
+                .build(),
+        )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             mounted,
             snapshot,
             save_settings,
-            access,
+            permissions,
+            request_permission,
+            autostart,
+            quit,
+            updates::check_update,
+            updates::install_update,
             download,
             toggle,
             entries,
@@ -533,7 +598,7 @@ fn main() {
             )?;
             let quit = MenuItem::with_id(app, "quit", "Выйти", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &record, &quit])?;
-            let tray = TrayIconBuilder::new()
+            let tray = TrayIconBuilder::with_id("sona")
                 .icon_templated(tauri::include_image!("icons/tray.png"))
                 .tooltip("Sona")
                 .menu(&menu)
@@ -546,8 +611,18 @@ fn main() {
                     _ => {}
                 })
                 .build(app);
-            if let Err(e) = tray {
-                eprintln!("Tray unavailable: {e}");
+            match tray {
+                Ok(icon) if !service.prefs.lock().unwrap().show_tray => {
+                    icon.set_visible(false)?;
+                }
+                Err(e) => eprintln!("Tray unavailable: {e}"),
+                _ => {}
+            }
+            if std::env::args_os().any(|arg| arg == "--background") {
+                #[cfg(target_os = "macos")]
+                let _ = app.handle().set_dock_visibility(false);
+            } else {
+                reveal(app.handle());
             }
             service.prepare(app.handle());
             Ok(())
@@ -559,7 +634,10 @@ fn main() {
             match event {
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
-                    let _ = w.hide();
+                    if w.hide().is_ok() {
+                        #[cfg(target_os = "macos")]
+                        let _ = w.app_handle().set_dock_visibility(false);
+                    }
                 }
                 WindowEvent::DragDrop(event) => {
                     if !matches!(event, DragDropEvent::Over { .. }) {
@@ -589,7 +667,12 @@ fn main() {
                 let phase = state.status.lock().unwrap().phase;
                 if matches!(
                     phase,
-                    "starting" | "recording" | "finishing" | "processing" | "importing"
+                    "starting"
+                        | "recording"
+                        | "finishing"
+                        | "processing"
+                        | "importing"
+                        | "updating"
                 ) {
                     api.prevent_exit();
                     reveal(app);
@@ -600,4 +683,16 @@ fn main() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn old_preferences_keep_language_and_paste_choice() {
+        let old: Preferences = serde_json::from_str(r#"{"lang":"uk","auto_paste":false}"#).unwrap();
+        assert_eq!(old.lang, "uk");
+        assert!(!old.auto_paste && old.show_tray && !old.onboarded);
+        assert_eq!(old.clipboard, ClipboardMode::OnFailure);
+    }
 }
