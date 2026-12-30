@@ -514,7 +514,7 @@ fn import(app: &AppHandle, path: &Path) {
 fn reveal(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         #[cfg(target_os = "macos")]
-        let _ = app.set_dock_visibility(true);
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
@@ -620,7 +620,9 @@ fn main() {
             }
             if std::env::args_os().any(|arg| arg == "--background") {
                 #[cfg(target_os = "macos")]
-                let _ = app.handle().set_dock_visibility(false);
+                let _ = app
+                    .handle()
+                    .set_activation_policy(tauri::ActivationPolicy::Accessory);
             } else {
                 reveal(app.handle());
             }
@@ -636,7 +638,10 @@ fn main() {
                     api.prevent_close();
                     if w.hide().is_ok() {
                         #[cfg(target_os = "macos")]
-                        let _ = w.app_handle().set_dock_visibility(false);
+                        // Tao's set_dock_visibility ignores hides within a second of a show.
+                        let _ = w
+                            .app_handle()
+                            .set_activation_policy(tauri::ActivationPolicy::Accessory);
                     }
                 }
                 WindowEvent::DragDrop(event) => {
@@ -661,7 +666,8 @@ fn main() {
             if matches!(event, tauri::RunEvent::Reopen { .. }) {
                 reveal(app);
             }
-            if let tauri::RunEvent::ExitRequested { api, .. } = event
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = event
+                && code != Some(tauri::RESTART_EXIT_CODE)
                 && let Some(state) = app.try_state::<Shared>()
             {
                 let phase = state.status.lock().unwrap().phase;
