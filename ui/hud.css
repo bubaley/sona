@@ -1,0 +1,27 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{background:transparent!important;overflow:hidden;margin:0}
+body{
+  height:100vh;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
+  padding:0 10px 12px;gap:7px;
+  font:400 13px/18px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:#c7c7cc;-webkit-font-smoothing:antialiased
+}
+#pill,#caption{
+  background:linear-gradient(170deg,rgba(36,36,39,.97),rgba(22,22,25,.97));
+  border:1px solid #ffffff24;
+  box-shadow:inset 0 1px 0 #ffffff08,0 3px 10px #0003,0 1px 2px #0002
+}
+#caption{border-radius:15px;max-width:324px;padding:8px 13px;animation:arrive .16s ease both}
+#words{white-space:pre-wrap;overflow-wrap:anywhere;max-height:54px;overflow:hidden;text-align:center;letter-spacing:-.08px}
+#pill,#signal,#bars,#message{display:flex;align-items:center;justify-content:center}
+#pill{min-height:33px;padding:0 13px;border-radius:20px;max-width:334px;font-size:12px;font-weight:500;line-height:16px}
+#signal{gap:10px;font-variant-numeric:tabular-nums}
+#seconds{color:#c3c3c9;letter-spacing:.1px}
+#message{gap:7px;text-align:center;overflow-wrap:anywhere;padding:6px 0;animation:arrive .16s ease both}
+#message.copied{color:#e0e0e4}
+#message.copied:before{content:"";box-sizing:border-box;width:10px;height:6px;border:solid #eee;border-width:0 0 1.65px 1.65px;transform:translateY(-1px) rotate(-45deg)}
+#bars{height:20px;gap:2px}
+#bars i{width:2.5px;height:3px;background:#ededf0;border-radius:4px;transition:height .095s linear}
+@keyframes arrive{from{transform:translateY(3px);opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

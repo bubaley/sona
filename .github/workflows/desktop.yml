@@ -1,0 +1,54 @@
+name: Desktop
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-24.04]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d
+        with:
+          toolchain: stable
+          components: rustfmt
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          shared-key: sona-release-${{ runner.os }}-${{ runner.arch }}
+          cache-workspace-crates: false
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - if: runner.os == 'Linux'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/sona-apt
+          key: ubuntu24-apt-v1-${{ runner.arch }}
+      - if: runner.os == 'Linux'
+        run: |
+          cache="$HOME/.cache/sona-apt"
+          mkdir -p "$cache"
+          sudo apt-get -o Acquire::Retries=4 update
+          sudo apt-get -o Acquire::Retries=4 -o Dir::Cache::Archives="$cache" install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libssl-dev libasound2-dev librsvg2-dev patchelf libxdo-dev
+          sudo chown -R "$(id -u):$(id -g)" "$cache"
+      - run: npm ci
+      - run: cargo fmt --package sona --check
+      - run: cargo test --locked --release --features custom-protocol
+      - run: cargo build --locked --release --features custom-protocol

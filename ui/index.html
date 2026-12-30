@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sona</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="icons.js"></script>
+  <script defer src="main.js"></script>
+</head>
+<body>
+<header data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region><i data-icon="brand"></i>Sona</div>
+  <div class="tools">
+    <label class="locale"><i data-icon="globe"></i><span id="language">Русский</span><i data-icon="down"></i>
+      <select id="lang" aria-label="Язык распознавания">
+        <option value="ru">Русский</option><option value="en">English</option><option value="uk">Українська</option>
+      </select>
+    </label>
+    <div class="line"></div>
+    <button class="icon" title="Настройки" id="settings"><i data-icon="gear"></i></button>
+  </div>
+</header>
+<main>
+<section class="deck">
+  <div class="grid"></div>
+  <div class="clock"><span id="timer">00:00</span></div>
+  <div class="visual"><canvas id="wave"></canvas></div>
+  <div id="subtitle" hidden></div>
+  <div id="activity" hidden></div>
+  <div class="controls">
+    <button id="record" title="Быстрое нажатие сочетания включает диктовку до следующего нажатия. При удержании запись идёт до отпускания." disabled class="light"><i data-icon="mic"></i><span>Загрузка</span><kbd></kbd></button>
+    <button id="add" disabled class="secondary"><i data-icon="import"></i>Импорт</button>
+  </div>
+  <div class="progress" hidden><div></div></div>
+</section>
+<section class="library">
+  <div class="row heading">
+    <h1>История</h1><span id="count" hidden></span>
+    <div id="finder" hidden>
+      <label id="searchbar"><i data-icon="search"></i><input placeholder="Поиск по истории" id="query" type="search" autocomplete="off"></label>
+      <label class="filter" title="Источник"><i data-icon="filter"></i><select id="filter" aria-label="Источник записи">
+        <option value="">Все записи</option><option value="mic">Диктовки</option><option value="file">Файлы</option>
+      </select></label>
+    </div>
+  </div>
+  <div id="items"></div>
+  <button class="empty" id="dropzone" disabled>
+    <span class="art"><span class="sheet back"></span><span class="sheet face"><i data-icon="audio"></i></span><i data-icon="plus"></i></span>
+    <strong>Перетащите аудиофайл сюда</strong>
+    <small>MP3, WAV, M4A, OGG, FLAC и другие форматы</small>
+  </button>
+  <div id="noresults" hidden>Ничего не найдено <button id="reset">Сбросить фильтры</button></div>
+</section>
+</main>
+<footer><span><i data-icon="lock"></i>Записи хранятся на этом устройстве</span><button id="accessHint" hidden>Разрешить автовставку<i data-icon="down"></i></button><button id="engine"><i data-icon="chip"></i><span>TinyASR</span></button></footer>
+<div id="drop" hidden><i data-icon="import"></i><strong>Отпустите файл для распознавания</strong></div>
+<div role="status" id="toast" hidden></div>
+<dialog id="prefs">
+  <div class="row"><h2>Настройки</h2><button class="icon dismiss" title="Закрыть"><i data-icon="close"></i></button></div>
+  <section><div class="row"><b>Диктовка</b><kbd></kbd></div><p id="keysHelp">Нажмите и отпустите, чтобы начать диктовку. Нажмите ещё раз, чтобы закончить. Или удерживайте сочетание, пока говорите, и отпустите для вставки.</p></section>
+  <section><label class="row"><b>Вставлять текст автоматически</b><input type="checkbox" id="paste"></label>
+    <p>При диктовке по сочетанию клавиш Sona скопирует текст и вставит его в исходное приложение.</p>
+    <div id="permission" hidden><p id="permissionText"></p><button id="grant">Разрешить вставку</button></div>
+  </section>
+  <section><div class="row"><b>TinyASR · Telegram</b><span id="modelState"></span></div><p id="modelDetails">Распознавание на устройстве. После загрузки модели интернет не нужен.</p></section>
+  <section><b>Хранение записей</b><p>Аудио и текст сохраняются до удаления. Закрытие окна оставляет Sona работать в фоне.</p><code id="directory"></code></section>
+</dialog>
+<dialog id="confirm"><h2>Удалить запись?</h2><p>Аудио и текст будут удалены из Sona. Исходный файл останется на месте.</p>
+  <div class="row"><button class="secondary dismiss">Отмена</button><button class="light" id="delete">Удалить</button></div>
+</dialog>
+<template id="entry">
+  <article>
+    <div class="row meta"><i class="source"></i><span class="name"></span><time></time><span class="length"></span>
+      <span class="actions">
+        <button class="icon copy" title="Скопировать текст"><i data-icon="copy"></i></button>
+        <button class="icon retry" title="Распознать заново на выбранном языке"><i data-icon="retry"></i></button>
+        <button class="icon remove" title="Удалить"><i data-icon="trash"></i></button>
+      </span>
+    </div>
+    <div class="text"></div>
+    <button class="more" hidden>Показать полностью</button>
+    <div class="player">
+      <button title="Прослушать" class="play"><i data-icon="play"></i></button>
+      <input type="range" min="0" max="1000" value="0" aria-label="Позиция воспроизведения">
+      <span>00:00</span>
+    </div>
+  </article>
+</template>
+</body></html>

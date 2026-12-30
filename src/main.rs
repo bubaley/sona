@@ -1,0 +1,603 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod audio;
+mod gesture;
+mod history;
+mod model;
+mod platform;
+
+use anyhow::{Context, Result, anyhow, ensure};
+use history::Entry;
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc::{self, Receiver, Sender},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::{
+    AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent,
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use uuid::Uuid;
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Preferences {
+    lang: String,
+    auto_paste: bool,
+}
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            lang: "ru".into(),
+            auto_paste: true,
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Default)]
+struct Status {
+    phase: &'static str,
+    progress: u8,
+    message: String,
+}
+impl Status {
+    fn new(phase: &'static str) -> Self {
+        Self {
+            phase,
+            ..Default::default()
+        }
+    }
+}
+struct Service {
+    root: PathBuf,
+    history: PathBuf,
+    model: OnceLock<tinyasr::Models>,
+    status: Mutex<Status>,
+    prefs: Mutex<Preferences>,
+    stop: Mutex<Option<Sender<()>>>,
+    clipboard: Mutex<Option<arboard::Clipboard>>,
+    shortcut: AtomicBool,
+    main_ready: AtomicBool,
+    hud_ready: AtomicBool,
+    health_lock: Mutex<()>,
+    epoch: AtomicU64,
+}
+
+type Shared = Arc<Service>;
+type Response<T> = Result<T, String>;
+fn message(e: impl std::fmt::Display) -> String {
+    format!("{e:#}")
+}
+
+impl Service {
+    fn new(root: PathBuf) -> Result<Self> {
+        let history = root.join("history");
+        fs::create_dir_all(&history)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&history, fs::Permissions::from_mode(0o700))?;
+        }
+        let prefs = fs::read(root.join("settings.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        Ok(Self {
+            root,
+            history,
+            model: OnceLock::new(),
+            status: Mutex::new(Status::new("init")),
+            prefs: Mutex::new(prefs),
+            stop: Mutex::new(None),
+            clipboard: Mutex::new(None),
+            shortcut: AtomicBool::new(false),
+            main_ready: AtomicBool::new(false),
+            hud_ready: AtomicBool::new(false),
+            health_lock: Mutex::new(()),
+            epoch: AtomicU64::new(0),
+        })
+    }
+    fn report(&self, app: &AppHandle, status: Status) {
+        *self.status.lock().unwrap() = status.clone();
+        let _ = app.emit("status", status);
+    }
+    fn prepare(self: &Shared, app: &AppHandle) {
+        {
+            let mut s = self.status.lock().unwrap();
+            if !matches!(s.phase, "init" | "failed") {
+                return;
+            }
+            *s = Status::new("loading");
+            let _ = app.emit("status", s.clone());
+        }
+        let (this, app) = (self.clone(), app.clone());
+        thread::spawn(move || {
+            match model::prepare(&this.root.join("models"), |progress| {
+                this.report(
+                    &app,
+                    Status {
+                        progress,
+                        ..Status::new("loading")
+                    },
+                );
+            }) {
+                Ok(models) => {
+                    let _ = this.model.set(models);
+                    this.report(&app, Status::new("idle"));
+                }
+                Err(err) => this.report(
+                    &app,
+                    Status {
+                        message: message(err),
+                        ..Status::new("failed")
+                    },
+                ),
+            }
+            this.health(&app);
+        });
+    }
+    // Local readiness information only. No audio, filenames or transcripts.
+    fn health(&self, app: &AppHandle) {
+        let _lock = self.health_lock.lock().unwrap();
+        let data = serde_json::json!({"model":self.model.get().is_some(),"shortcut":self.shortcut.load(Ordering::Relaxed),
+            "version":app.package_info().version.to_string(),"pid":std::process::id(),
+            "main":self.main_ready.load(Ordering::Relaxed),"hud":self.hud_ready.load(Ordering::Relaxed)});
+        let _ = fs::write(self.root.join("status.json"), data.to_string());
+    }
+    fn copy(&self, text: &str) -> Result<()> {
+        ensure!(!text.is_empty(), "Нет текста");
+        let mut clip = self.clipboard.lock().unwrap();
+        if clip.is_none() {
+            *clip = Some(arboard::Clipboard::new()?);
+        }
+        clip.as_mut().unwrap().set_text(text.to_owned())?;
+        Ok(())
+    }
+    fn stop_recording(&self, app: &AppHandle, status: &mut Status) {
+        if let Some(tx) = self.stop.lock().unwrap().take() {
+            let _ = tx.send(());
+        }
+        *status = Status::new("finishing");
+        let _ = app.emit("status", status.clone());
+    }
+
+    fn release(&self, app: &AppHandle, epoch: u64) {
+        let mut status = self.status.lock().unwrap();
+        if self.epoch.load(Ordering::SeqCst) == epoch
+            && matches!(status.phase, "recording" | "starting")
+        {
+            self.stop_recording(app, &mut status);
+        }
+    }
+
+    fn start(self: &Shared, app: &AppHandle, job: Job) -> Response<Option<u64>> {
+        let mic = matches!(job, Job::Dictate(_));
+        let (tx, rx) = mpsc::channel();
+        let epoch;
+        {
+            let mut s = self.status.lock().unwrap();
+            if mic && matches!(s.phase, "recording" | "starting") {
+                self.stop_recording(app, &mut s);
+                return Ok(None);
+            }
+            if s.phase != "idle" {
+                return Err(match s.phase {
+                    "failed" | "loading" | "init" => "Модель ещё не готова",
+                    _ => "Сначала завершите текущую запись или обработку",
+                }
+                .into());
+            }
+            epoch = self.epoch.fetch_add(1, Ordering::SeqCst) + 1;
+            *s = Status::new(if mic { "starting" } else { "importing" });
+            if mic {
+                *self.stop.lock().unwrap() = Some(tx);
+            }
+            let _ = app.emit("status", s.clone());
+        }
+        if mic {
+            platform::show_hud(app);
+        } else if let Some(hud) = app.get_webview_window("hud") {
+            let _ = hud.hide();
+        }
+        let prefs = self.prefs.lock().unwrap().clone();
+        let (this, app) = (self.clone(), app.clone());
+        thread::spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                this.run(&app, job, prefs, rx)
+            }))
+            .unwrap_or_else(|_| Err(anyhow!("Не удалось обработать запись")));
+            this.stop.lock().unwrap().take();
+            let text = result.unwrap_or_else(message);
+            let _ = app.emit("history-changed", ());
+            this.report(
+                &app,
+                Status {
+                    message: text,
+                    ..Status::new("idle")
+                },
+            );
+            if mic {
+                thread::sleep(Duration::from_millis(2100));
+                let check = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    if this.epoch.load(Ordering::SeqCst) == epoch
+                        && let Some(hud) = check.get_webview_window("hud")
+                    {
+                        let _ = hud.hide();
+                    }
+                });
+            }
+        });
+        Ok(Some(epoch))
+    }
+    fn run(
+        &self,
+        app: &AppHandle,
+        job: Job,
+        prefs: Preferences,
+        stop: Receiver<()>,
+    ) -> Result<String> {
+        let models = self.model.get().context("Модель недоступна")?;
+        let dir = &self.history;
+        let mut item = match &job {
+            Job::Retry(id) => Entry::read(dir, *id)?,
+            Job::Import(path) => Entry::new(
+                prefs.lang.clone(),
+                path.file_name().map(|s| s.to_string_lossy().into_owned()),
+            ),
+            Job::Dictate(_) => Entry::new(prefs.lang.clone(), None),
+        };
+        let path = item.audio(dir);
+        let mic = matches!(job, Job::Dictate(_));
+        let mut live = None;
+        if !matches!(job, Job::Retry(_)) {
+            let tmp = tempfile::Builder::new()
+                .suffix(".wav")
+                .tempfile_in(dir)?
+                .into_temp_path();
+            let result = match &job {
+                Job::Import(source) => audio::import(source, &tmp),
+                Job::Dictate(_) => {
+                    ensure!(
+                        platform::microphone(),
+                        "Разрешите Sona доступ к микрофону в настройках системы"
+                    );
+                    ensure!(stop.try_recv().is_err(), "Запись отменена");
+                    audio::capture(
+                        models,
+                        &prefs.lang,
+                        &tmp,
+                        &stop,
+                        |seconds, level, caption| {
+                            if seconds == 0. {
+                                let mut status = self.status.lock().unwrap();
+                                if status.phase == "starting" {
+                                    *status = Status::new("recording");
+                                    let _ = app.emit("status", status.clone());
+                                }
+                            }
+                            let _ = app.emit("meter", (seconds, level, caption));
+                        },
+                    )
+                    .map(|recording| {
+                        live = Some(recording.transcript);
+                        recording.seconds
+                    })
+                }
+                _ => unreachable!(),
+            };
+            let mut failure = None;
+            item.seconds = match result {
+                Ok(s) => s,
+                Err(err) if mic && tmp.metadata().is_ok_and(|f| f.len() > 44) => {
+                    failure = Some(message(err));
+                    hound::WavReader::open(&tmp)?.duration() as f64 / 16000.
+                }
+                Err(e) => return Err(e),
+            };
+            tmp.persist(&path)?;
+            item.error = Some(
+                failure
+                    .clone()
+                    .unwrap_or_else(|| "Распознавание прервалось".to_owned()),
+            );
+            item.save(dir)?;
+            if let Some(err) = failure {
+                return Err(anyhow!(err));
+            }
+        }
+        let phase = if mic { "processing" } else { "importing" };
+        self.report(app, Status::new(phase));
+        match audio::transcribe(models, &prefs.lang, &path, live, |progress| {
+            self.report(
+                app,
+                Status {
+                    progress,
+                    ..Status::new(phase)
+                },
+            )
+        }) {
+            Ok(text) => {
+                item.text = text;
+                item.lang = prefs.lang;
+                item.error = None;
+            }
+            Err(err) => {
+                if item.text.is_empty() {
+                    item.error = Some(message(&err));
+                    item.save(dir)?;
+                }
+                return Err(err);
+            }
+        }
+        item.save(dir)?;
+        if let Job::Dictate(target) = job {
+            self.copy(&item.text)
+                .context("Текст сохранён. Не удалось скопировать")?;
+            if prefs.auto_paste && target != 0 {
+                // Let the shortcut modifiers come up before injecting paste.
+                thread::sleep(Duration::from_millis(140));
+                if platform::paste(target) {
+                    return Ok("Текст скопирован".into());
+                }
+            }
+            return Ok(if cfg!(target_os = "macos") {
+                "Текст скопирован · ⌘V"
+            } else {
+                "Текст скопирован · Ctrl+V"
+            }
+            .into());
+        }
+        Ok("Расшифровка сохранена".into())
+    }
+}
+
+enum Job {
+    Dictate(platform::Target),
+    Import(PathBuf),
+    Retry(Uuid),
+}
+
+#[tauri::command]
+fn mounted(window: tauri::WebviewWindow, state: State<Shared>) {
+    (if window.label() == "main" {
+        &state.main_ready
+    } else {
+        &state.hud_ready
+    })
+    .store(true, Ordering::Relaxed);
+    state.health(window.app_handle());
+}
+
+#[tauri::command]
+fn snapshot(state: State<Shared>) -> serde_json::Value {
+    serde_json::json!({"status":state.status.lock().unwrap().clone(),"settings":state.prefs.lock().unwrap().clone(),
+        "shortcut":state.shortcut.load(Ordering::Relaxed),"access":platform::access(false),"platform":std::env::consts::OS,"dir":state.history})
+}
+
+#[tauri::command]
+fn save_settings(state: State<Shared>, settings: Preferences) -> Response<()> {
+    if !matches!(settings.lang.as_str(), "ru" | "en" | "uk") {
+        return Err("Неизвестный язык".into());
+    }
+    let mut prefs = state.prefs.lock().unwrap();
+    let mut file = tempfile::NamedTempFile::new_in(&state.root).map_err(message)?;
+    serde_json::to_writer(&mut file, &settings).map_err(message)?;
+    file.persist(state.root.join("settings.json"))
+        .map_err(message)?;
+    *prefs = settings;
+    Ok(())
+}
+
+#[tauri::command]
+fn access(prompt: bool) -> bool {
+    platform::access(prompt)
+}
+#[tauri::command]
+fn download(app: AppHandle, state: State<Shared>) {
+    state.prepare(&app);
+}
+#[tauri::command]
+fn toggle(app: AppHandle, state: State<Shared>) -> Response<()> {
+    state.start(&app, Job::Dictate(0)).map(|_| ())
+}
+#[tauri::command]
+fn entries(state: State<Shared>) -> Response<Vec<Entry>> {
+    Entry::list(&state.history).map_err(message)
+}
+#[tauri::command]
+fn copy_text(state: State<Shared>, id: Uuid) -> Response<()> {
+    let item = Entry::read(&state.history, id).map_err(message)?;
+    state.copy(&item.text).map_err(message)
+}
+#[tauri::command]
+fn remove(state: State<Shared>, id: Uuid) -> Response<()> {
+    let s = state.status.lock().unwrap();
+    if !matches!(s.phase, "idle" | "failed" | "loading") {
+        return Err("Дождитесь окончания обработки".into());
+    }
+    Entry::read(&state.history, id)
+        .and_then(|item| item.delete(&state.history))
+        .map_err(message)
+}
+#[tauri::command]
+fn retry(app: AppHandle, state: State<Shared>, id: Uuid) -> Response<()> {
+    state.start(&app, Job::Retry(id)).map(|_| ())
+}
+#[tauri::command]
+fn choose(app: AppHandle) {
+    let handle = app.clone();
+    app.dialog()
+        .file()
+        .add_filter(
+            "Аудиофайлы",
+            &[
+                "mp3", "wav", "aac", "flac", "m4a", "ogg", "oga", "opus", "mp4", "aiff", "webm",
+                "mkv", "caf",
+            ],
+        )
+        .pick_file(move |file| {
+            if let Some(file) = file
+                && let Ok(path) = file.into_path()
+            {
+                import(&handle, &path);
+            }
+        });
+}
+fn import(app: &AppHandle, path: &Path) {
+    if let Err(e) = app
+        .state::<Shared>()
+        .start(app, Job::Import(path.to_owned()))
+    {
+        let _ = app.emit("notice", e);
+    }
+}
+fn reveal(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+fn shortcut(app: &AppHandle) -> Option<u64> {
+    let target = platform::target();
+    match app.state::<Shared>().start(app, Job::Dictate(target)) {
+        Ok(started) => started,
+        Err(err) => {
+            reveal(app);
+            let _ = app.emit("notice", err);
+            None
+        }
+    }
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if args.iter().any(|a| a == "--toggle") {
+                shortcut(app);
+            } else {
+                reveal(app);
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            mounted,
+            snapshot,
+            save_settings,
+            access,
+            download,
+            toggle,
+            entries,
+            remove,
+            copy_text,
+            retry,
+            choose
+        ])
+        .setup(|app| {
+            let service = Arc::new(Service::new(app.path().app_local_data_dir()?)?);
+            app.manage(service.clone());
+            let keys = Shortcut::new(Some(Modifiers::ALT | Modifiers::SHIFT), Code::Space);
+            let gesture = Mutex::new(gesture::Gesture::default());
+            let ok = app
+                .global_shortcut()
+                .on_shortcut(keys, move |app, _, event| {
+                    let pressed = event.state == ShortcutState::Pressed;
+                    let release = gesture
+                        .lock()
+                        .unwrap()
+                        .update(pressed, Instant::now(), || shortcut(app));
+                    if let Some(epoch) = release {
+                        app.state::<Shared>().release(app, epoch);
+                    }
+                })
+                .is_ok();
+            service.shortcut.store(ok, Ordering::Relaxed);
+            let open = MenuItem::with_id(app, "open", "Открыть Sona", true, None::<&str>)?;
+            let record = MenuItem::with_id(
+                app,
+                "record",
+                "Начать / остановить запись",
+                true,
+                None::<&str>,
+            )?;
+            let quit = MenuItem::with_id(app, "quit", "Выйти", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &record, &quit])?;
+            let tray = TrayIconBuilder::new()
+                .icon_templated(tauri::include_image!("icons/tray.png"))
+                .tooltip("Sona")
+                .menu(&menu)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "open" => reveal(app),
+                    "record" => {
+                        shortcut(app);
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .build(app);
+            if let Err(e) = tray {
+                eprintln!("Tray unavailable: {e}");
+            }
+            service.prepare(app.handle());
+            Ok(())
+        })
+        .on_window_event(|w, event| {
+            if w.label() != "main" {
+                return;
+            }
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    let _ = w.hide();
+                }
+                WindowEvent::DragDrop(event) => {
+                    if !matches!(event, DragDropEvent::Over { .. }) {
+                        let _ = w.emit("dragging", matches!(event, DragDropEvent::Enter { .. }));
+                    }
+                    if let DragDropEvent::Drop { paths, .. } = event {
+                        if paths.len() == 1 {
+                            import(w.app_handle(), &paths[0]);
+                        } else {
+                            let _ = w.emit("notice", "Добавляйте по одному файлу");
+                        }
+                    }
+                }
+                _ => {}
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("Sona failed to start")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if matches!(event, tauri::RunEvent::Reopen { .. }) {
+                reveal(app);
+            }
+            if let tauri::RunEvent::ExitRequested { api, .. } = event
+                && let Some(state) = app.try_state::<Shared>()
+            {
+                let phase = state.status.lock().unwrap().phase;
+                if matches!(
+                    phase,
+                    "starting" | "recording" | "finishing" | "processing" | "importing"
+                ) {
+                    api.prevent_exit();
+                    reveal(app);
+                    let _ = app.emit(
+                        "notice",
+                        "Перед выходом завершите запись и дождитесь обработки",
+                    );
+                }
+            }
+        });
+}

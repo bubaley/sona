@@ -1,0 +1,19 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main", "title": "Sona", "width": 900, "height": 672,
+        "minWidth": 640, "minHeight": 530, "center": true, "theme": "Dark",
+        "titleBarStyle": "Overlay", "hiddenTitle": true, "trafficLightPosition": { "x": 22, "y": 24 },
+        "backgroundColor": "#101012"
+      },
+      {
+        "label": "hud", "url": "hud.html", "title": "Диктовка", "width": 360, "height": 140,
+        "alwaysOnTop": true, "visibleOnAllWorkspaces": true,
+        "focus": false, "focusable": false, "visible": false, "resizable": false,
+        "transparent": true, "decorations": false, "shadow": false, "skipTaskbar": true,
+        "dragDropEnabled": false, "backgroundThrottling": "disabled"
+      }
+    ]
+  }
+}

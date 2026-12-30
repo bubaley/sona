@@ -1,0 +1,14 @@
+{
+  "name": "sona-desktop",
+  "private": true,
+  "version": "0.1.1",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "test:ui": "node tests/ui.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0",
+    "playwright": "^1.57.0"
+  }
+}

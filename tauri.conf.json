@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Sona",
+  "version": "0.1.1",
+  "identifier": "local.sona.dictation",
+  "build": { "frontendDist": "./ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "macOSPrivateApi": true,
+    "windows": [
+      {
+        "label": "main", "title": "Sona", "width": 900, "height": 672,
+        "minWidth": 640, "minHeight": 530, "center": true, "theme": "Dark",
+        "backgroundColor": "#101012"
+      },
+      {
+        "label": "hud", "url": "hud.html", "title": "Диктовка", "width": 360, "height": 140,
+        "alwaysOnTop": true, "visibleOnAllWorkspaces": true,
+        "focus": false, "focusable": false, "visible": false, "resizable": false,
+        "transparent": true, "decorations": false, "shadow": false, "skipTaskbar": true,
+        "dragDropEnabled": false, "backgroundThrottling": "disabled"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; media-src asset: http://asset.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'",
+      "assetProtocol": { "enable": true, "scope": ["$APPLOCALDATA/history/*.wav"] },
+      "capabilities": [
+        {"identifier":"desktop","windows":["main","hud"],"permissions":["core:event:default","core:window:allow-start-dragging"]}
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app","nsis","deb"],
+    "icon": ["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.icns","icons/icon.ico"],
+    "macOS": { "minimumSystemVersion": "12.0" },
+    "category": "Productivity",
+    "resources": { "vendor/tinyasr/LICENSE": "licenses/TinyASR.txt", "packaging/THIRD-PARTY-NOTICES.txt": "licenses/THIRD-PARTY-NOTICES.txt" }
+  }
+}
