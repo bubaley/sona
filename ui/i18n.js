@@ -6,6 +6,12 @@ const english = {
   "Восстановить размер": "Restore window",
   "Язык интерфейса": "Interface language",
   "Язык распознавания": "Speech language",
+  "Настройки языка": "Language settings",
+  "Как в системе": "System default",
+  "Как исправить": "How to fix",
+  "Sona уже включена, но вставка не работает?": "Already enabled, but pasting still doesn’t work?",
+  "После обновления в списке может остаться старая версия. Удалите Sona из «Универсального доступа» кнопкой «−». Снова нажмите «Разрешить вставку» здесь и включите Sona в macOS. Если нужно, перезапустите Sona.": "An update can leave an older entry in the list. Remove Sona from Accessibility with the minus button. Click Allow pasting here and enable Sona again in macOS. Restart Sona if needed.",
+  "Sona уже включена? Удалите её из «Универсального доступа» кнопкой «−» и разрешите вставку заново.": "Already enabled? Use the minus button to remove Sona from Accessibility, then allow pasting again.",
   "Настройки": "Settings",
   "Настроим диктовку": "Set up dictation",
   "Речь распознаётся на устройстве. Аудио остаётся у вас.": "Speech is processed on your device. Your audio stays with you.",
@@ -184,8 +190,7 @@ const english = {
   "Сочетанием управляют системные настройки клавиатуры.": "This shortcut is managed in system keyboard settings.",
   "Эта клавиша недоступна. Выберите другую из списка.": "Key unavailable. Choose a different key from the list.",
   "После вставки Sona восстановит буфер. Копия останется в истории.": "Sona restores your clipboard after pasting. A copy stays in history.",
-  "Распознавание работает без интернета.": "Speech recognition works offline.",
-  "Диктовка работает и без значка. Если окно закрыто, откройте Sona через Spotlight или Finder.": "Dictation works without the icon. Reopen Sona via Spotlight or Finder."
+  "Без значка диктовка работает. Открыть Sona можно в Spotlight.": "Dictation works without the icon. Reopen Sona via Spotlight."
 };
 
 function t(value){

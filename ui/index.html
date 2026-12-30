@@ -17,14 +17,7 @@
     <button id="maximize" title="Развернуть окно"><i data-icon="maximize"></i></button>
   </div>
   <div class="brand" data-tauri-drag-region="deep"><i data-icon="brand"></i>Sona<span id="version"></span></div>
-  <label class="locale uiLanguage"><i data-icon="globe"></i><span>Русский</span><select class="interface" aria-label="Язык интерфейса"><option value="ru">Русский</option><option value="en">English</option></select><i data-icon="down"></i></label>
   <div class="tools">
-    <label class="locale"><i data-icon="globe"></i><span id="language">Русский</span><i data-icon="down"></i>
-      <select id="lang" aria-label="Язык распознавания">
-        <option value="ru">Русский</option><option value="en">English</option><option value="uk">Українська</option>
-      </select>
-    </label>
-    <div class="line"></div>
     <button class="icon" title="Настройки" id="settings"><i data-icon="gear"></i></button>
   </div>
 </header>
@@ -83,7 +76,7 @@
   <div id="noresults" hidden>Ничего не найдено <button id="reset">Сбросить фильтры</button></div>
 </section>
 </main>
-<footer><span><i data-icon="lock"></i>Записи хранятся на этом устройстве</span><button id="engine"><i data-icon="chip"></i><span>TinyASR</span></button></footer>
+<footer><span><i data-icon="lock"></i>Записи хранятся на этом устройстве</span><button id="engine" title="Настройки языка"><i data-icon="chip"></i>TinyASR · <span id="language"></span></button></footer>
 <div id="drop" hidden><i data-icon="import"></i><strong>Отпустите файл для распознавания</strong></div>
 <div role="status" id="toast" hidden></div>
 <dialog id="prefs">
@@ -98,7 +91,12 @@
     </section>
     <section><b><i data-icon="pencil"></i>Вставка текста</b>
       <p id="pasteHelp">После диктовки по сочетанию клавиш текст появится у курсора.</p>
-      <div id="permission" hidden><p id="permissionText"></p></div>
+      <div id="permission" hidden><p id="permissionText"></p>
+        <details id="pasteRecovery" hidden>
+          <summary>Sona уже включена, но вставка не работает?</summary>
+          <p>После обновления в списке может остаться старая версия. Удалите Sona из «Универсального доступа» кнопкой «−». Снова нажмите «Разрешить вставку» здесь и включите Sona в macOS. Если нужно, перезапустите Sona.</p>
+        </details>
+      </div>
       <div class="permissionActions" hidden>
         <button class="secondary" id="grant" hidden><i data-icon="pencil"></i>Разрешить вставку</button>
         <button class="secondary" id="grantMic" hidden><i data-icon="mic"></i>Разрешить микрофон</button>
@@ -107,10 +105,28 @@
     <section><label class="row"><b><i data-icon="copy"></i>Оставлять текст в буфере обмена</b><input type="checkbox" id="keepCopy"></label>
       <p id="copyHelp"></p>
     </section>
-    <section><div class="row"><b><i data-icon="chip"></i>TinyASR · Telegram</b><span id="modelState"></span></div><p id="modelDetails"></p></section>
   </div>
   <div id="appPrefs" hidden>
-    <section class="row"><b><i data-icon="globe"></i>Язык интерфейса</b><label class="locale uiLanguage"><i data-icon="globe"></i><span>Русский</span><select class="interface" aria-label="Язык интерфейса"><option value="ru">Русский</option><option value="en">English</option></select><i data-icon="down"></i></label></section>
+    <section class="languages">
+      <div class="row"><b><i data-icon="chip"></i>TinyASR · Telegram</b><span id="modelState"></span></div>
+      <p id="modelDetails" hidden></p>
+      <div class="row">
+        <b><i data-icon="mic"></i>Язык распознавания</b>
+        <label class="locale"><span></span><i data-icon="down"></i>
+          <select id="lang" aria-label="Язык распознавания">
+            <option value="ru">Русский</option><option value="en">English</option><option value="uk">Українська</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <b><i data-icon="globe"></i>Язык интерфейса</b>
+        <label class="locale"><span></span><i data-icon="down"></i>
+          <select class="interface" aria-label="Язык интерфейса">
+            <option value="system">Как в системе</option><option value="ru">Русский</option><option value="en">English</option>
+          </select>
+        </label>
+      </div>
+    </section>
     <section>
       <label class="row"><b><i data-icon="power"></i>Запускать при входе в систему</b><input type="checkbox" id="autostart"></label>
       <p id="loginHelp">Sona запустится в фоне, без окна и записи.</p>
@@ -118,8 +134,10 @@
       <p id="backgroundHelp">После закрытия окна диктовка работает по сочетанию клавиш. Чтобы вернуться, откройте Sona снова.</p>
     </section>
     <section><b><i data-icon="lock"></i>Хранение записей</b><p>Аудио и текст сохраняются до удаления.</p><code id="directory"></code></section>
-    <section><div class="row"><b><i data-icon="brand"></i><span id="about">Sona</span></b><button class="secondary" id="checkUpdate">Проверить обновления</button></div>
-      <p id="updateInfo" role="status">Обновления проверяются автоматически.</p></section>
+    <section class="row updates"><div><b><i data-icon="brand"></i><span id="about">Sona</span></b>
+      <p id="updateInfo" role="status">Обновления проверяются автоматически.</p></div>
+      <button class="secondary" id="checkUpdate">Проверить обновления</button>
+    </section>
     <section class="row"><button id="quit">Завершить Sona</button></section>
   </div>
   <p id="prefsError" role="alert" hidden></p>

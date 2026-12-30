@@ -35,4 +35,7 @@ function meter([duration,level,caption]){
   });
 }
 Promise.all([listen('interface',e=>setLocale(e.payload)),listen('status',e=>renderStatus(e.payload)),listen('meter',e=>meter(e.payload))])
-  .then(()=>window.__TAURI__.core.invoke('snapshot')).then(s=>{setLocale(s.settings.interface);renderStatus(s.status)}).then(()=>window.__TAURI__.core.invoke('mounted'));
+  .then(()=>window.__TAURI__.core.invoke('snapshot')).then(s=>{
+    setLocale(s.settings.interface==='system'?s.systemLanguage:s.settings.interface);
+    renderStatus(s.status);
+  }).then(()=>window.__TAURI__.core.invoke('mounted'));

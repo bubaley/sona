@@ -2,7 +2,7 @@
 const $=q=>document.querySelector(q);
 const {invoke,convertFileSrc}=window.__TAURI__.core;
 const {listen}=window.__TAURI__.event;
-const names={ru:'Русский',en:'English',uk:'Українська'};
+let systemLanguage;
 let preferences, system, hasAccess, shortcut, directory, phase, data=[], toastTimeout, current, generation=0, selectedId;
 let peak=0, amplitude=0;
 icons(document);
@@ -22,9 +22,12 @@ function time(seconds) {
   const num=n=>String(Math.floor(n)).padStart(2,'0');
   return (seconds>=3600?num(seconds/3600)+':':'')+num(seconds/60%60)+':'+num(seconds%60);
 }
-let mic, available, checking=false, installing=false;
+let mic, available, checking=false, installing=false, requestedPaste=false;
 function permissions(){
   const mac=system==='macos', needMic=mac&&mic!=='granted', needPaste=!hasAccess;
+  const recovery=$('#pasteRecovery');
+  recovery.hidden=!mac||!needPaste;
+  if(!needPaste){requestedPaste=false;recovery.open=false;}
   $('#permission').hidden=!needPaste;
   $('#pasteHelp').hidden=needPaste;
   $('.permissionActions').hidden=!mac||(!needPaste&&!needMic);
@@ -32,7 +35,7 @@ function permissions(){
   $('#grantMic').hidden=!needMic;
   $('#accessHint').hidden=!mac||(!needPaste&&!needMic);
   $('#accessHint span').textContent=needMic?t('Для диктовки нужен доступ к микрофону'):t('Для автовставки нужен универсальный доступ');
-  $('#accessHint button').textContent=needMic&&mic==='ask'?t('Разрешить'):t('Открыть настройки');
+  $('#accessHint button').textContent=needMic&&mic==='ask'?t('Разрешить'):requestedPaste&&!needMic?t('Как исправить'):t('Открыть настройки');
   $('#permissionText').textContent=mac
     ?t('Включите Sona в разделе «Конфиденциальность и безопасность → Универсальный доступ».')
     :t('В Wayland вставьте текст вручную из истории или включите копирование ниже.');
@@ -46,6 +49,7 @@ function permissions(){
   $('#continue').disabled=!ready;
   $('#continue').textContent=ready?(needMic||mac&&needPaste?t('Настроить позже'):t('Начать работу')):t('Подготовка…');
   $('#skipNote').textContent=mac?t('Разрешения можно выдать позже в настройках.'):t('Доступ к микрофону понадобится при первой диктовке.');
+  if(requestedPaste&&needPaste)$('#skipNote').textContent=t('Sona уже включена? Удалите её из «Универсального доступа» кнопкой «−» и разрешите вставку заново.');
 }
 let defaultKey,wayland,keyLabel,lastStatus;
 const symbols={Backquote:'`',Minus:'−',Equal:'=',BracketLeft:'[',BracketRight:']',Backslash:'\\',Semicolon:';',Quote:"'",Comma:',',Period:'.',Slash:'/',ArrowLeft:'←',ArrowRight:'→',ArrowDown:'↓',ArrowUp:'↑'};
@@ -176,17 +180,12 @@ async function updateMaximize(){
   icon(button.firstElementChild,maximized?'restore':'maximize');
 }
 function localize(){
-  const lang=preferences.interface;
-  setLocale(lang);
+  setLocale(preferences.interface==='system'?systemLanguage:preferences.interface);
   updateMaximize();
-  for(const el of document.querySelectorAll('.interface')){
-    el.value=lang;
-    el.previousElementSibling.textContent=names[lang];
-  }
   if($('#autostart').disabled)$('#loginHelp').textContent=t('Настройки автозапуска недоступны.');
   if(system==='macos'){
     $('#trayLabel').textContent=t('Показывать значок в строке меню');
-    $('#backgroundHelp').textContent=t('Диктовка работает и без значка. Если окно закрыто, откройте Sona через Spotlight или Finder.');
+    $('#backgroundHelp').textContent=t('Без значка диктовка работает. Открыть Sona можно в Spotlight.');
   }
   if(lastStatus){
     render({...lastStatus,message:lastStatus.phase==='idle'?'':lastStatus.message});
@@ -196,7 +195,11 @@ function localize(){
 function settings(){
   drawKeys();
   $('#lang').value=preferences.lang;
-  $('#language').textContent=names[preferences.lang];
+  $('.interface').value=preferences.interface;
+  for(const el of document.querySelectorAll('.locale select')){
+    el.parentElement.querySelector('span').textContent=el.selectedOptions[0].textContent;
+  }
+  $('#language').textContent=$('#lang').selectedOptions[0].textContent;
   $('#keepCopy').checked=preferences.copy_after;
   $('#tray').checked=preferences.show_tray;
   $('#copyHelp').textContent=preferences.copy_after
@@ -242,6 +245,7 @@ async function checkPermissions(){
   if(state){hasAccess=state.access;mic=state.mic;permissions();}
 }
 async function request(microphone) {
+  if(!microphone)requestedPaste=true;
   await act('request_permission',{mic:microphone});
   await checkPermissions();
 }
@@ -279,7 +283,7 @@ function bindSettings(initial){
   $('#autostart').checked=initial.autostart===true;
   $('#autostart').disabled=initial.autostart==null;
   $('#tray').disabled=!initial.tray;
-  for(const el of document.querySelectorAll('.interface'))el.onchange=e=>save({interface:e.target.value});
+  $('.interface').onchange=e=>save({interface:e.target.value});
 
   $('#autostart').onchange=async e=>{
     const el=e.target, wanted=el.checked;
@@ -291,13 +295,18 @@ function bindSettings(initial){
   $('#tray').onchange=e=>save({show_tray:e.target.checked});
   $('#lang').onchange=e=>save({lang:e.target.value});
   $('#keepCopy').onchange=e=>save({copy_after:e.target.checked});
-  $('#settings').onclick=$('#engine').onclick=$('#dictationTab').onclick=()=>showPrefs();
-  $('#appTab').onclick=$('#upgrade button').onclick=()=>showPrefs(true);
+  $('#settings').onclick=$('#dictationTab').onclick=()=>showPrefs();
+  $('#appTab').onclick=$('#engine').onclick=$('#upgrade button').onclick=()=>showPrefs(true);
   $('#checkUpdate').onclick=install;
   $('#quit').onclick=()=>{ $('#prefs').close();act('quit'); };
   $('#grant').onclick=$('#allowPaste').onclick=()=>request(false);
   $('#allowMic').onclick=$('#grantMic').onclick=()=>request(true);
-  $('#accessHint button').onclick=()=>request(mic!=='granted');
+  $('#accessHint button').onclick=()=>{
+    if(mic==='granted'&&requestedPaste){
+      $('#pasteRecovery').open=true;
+      showPrefs();
+    }else request(mic!=='granted');
+  };
   $('#continue').onclick=()=>save({onboarded:true});
   $('#retryModel').onclick=()=>act('download');
   window.addEventListener('focus',checkPermissions);
@@ -347,7 +356,8 @@ function render(s) {
     phase==='starting'?t('Подключаю микрофон…'):'';
   $('#activity').hidden=!note;$('#activity').textContent=note;
   $('#modelState').textContent=loading?t('Загрузка · ')+percent+'%':failed?t('Нет связи'):t('На устройстве');
-  $('#modelDetails').textContent=failed?t(s.message):t('Распознавание работает без интернета.');
+  $('#modelDetails').hidden=!failed;
+  $('#modelDetails').textContent=failed?t(s.message):'';
   $('#modelDone').hidden=loading||failed;
   $('#loadTrack').hidden=!loading;
   $('#loadTrack div').style.width=percent+'%';
@@ -421,8 +431,9 @@ function historyView(){
     icons(article);icon(q('.source'),entry.filename?'audio':'mic');
     q('.name').textContent=entry.filename||t('Диктовка');
     q('.name').title=entry.filename||t('Диктовка');
-    q('time').textContent=(today===date.toDateString()?t('Сегодня'):date.toLocaleDateString(preferences.interface,{day:'numeric', month:'short',year:date.getFullYear()===new Date().getFullYear()?undefined:'numeric'}))
-      +', '+date.toLocaleTimeString(preferences.interface,{hour:'2-digit',minute:'2-digit'});
+    const locale=document.documentElement.lang;
+    q('time').textContent=(today===date.toDateString()?t('Сегодня'):date.toLocaleDateString(locale,{day:'numeric', month:'short',year:date.getFullYear()===new Date().getFullYear()?undefined:'numeric'}))
+      +', '+date.toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'});
     q('.length').textContent=time(entry.seconds)+' · '+entry.lang.toUpperCase();
     q('.text').textContent=entry.text||t(entry.error);
     q('.text').classList.add('collapsed');
@@ -495,7 +506,7 @@ async function start(){
   ({settings:preferences,platform:system,access:hasAccess,mic,shortcut,dir:directory}=initial);
   document.body.classList.toggle('mac',system==='macos');
   if(system==='linux')bindLinuxHeader();
-  ({defaultKey,wayland,keyLabel}=initial);
+  ({defaultKey,wayland,keyLabel,systemLanguage}=initial);
   $('#directory').textContent=directory;
   bindSettings(initial);localize();settings();render(initial.status);animate();
   document.body.classList.remove('boot');

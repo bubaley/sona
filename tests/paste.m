@@ -1,3 +1,10 @@
+#import <ApplicationServices/ApplicationServices.h>
+// Never touch the host's privacy settings, even when testing a missing grant.
+static bool canPost = false;
+static int prompts = 0;
+static bool requestPost(void) { ++prompts; return canPost; }
+#define CGPreflightPostEventAccess() canPost
+#define CGRequestPostEventAccess() requestPost()
 #import "../native/macos.m"
 // Tests use a unique pasteboard. Capture the paste request without generating system events.
 #include <assert.h>
@@ -15,6 +22,12 @@ static bool testPaste(void) {
 }
 int main(){
  @autoreleasepool {
+   assert(!sona_access(false) && prompts == 0);
+   assert(!sona_access(true) && prompts == 1);
+   canPost = true;
+   assert(sona_access(false) && sona_access(true) && prompts == 1);
+   canPost = false;
+   assert(!sona_access(false) && prompts == 1);
    NSPasteboard *pb=[NSPasteboard pasteboardWithUniqueName];
    testBoard=pb;
    assert(pb && ![pb.name isEqual:NSPasteboardNameGeneral]);

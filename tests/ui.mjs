@@ -24,7 +24,8 @@ try {
       },
       isMaximized:async()=>maximized
     };
-    const settings=window.saved={lang:'ru',interface:'ru',hotkey:defaultKey,copy_after:false,show_tray:true,onboarded:false};
+    const systemLanguage=location.search==='?english'?'en':'ru';
+    const settings=window.saved={lang:systemLanguage,interface:'system',hotkey:defaultKey,copy_after:false,show_tray:true,onboarded:false};
     const status={phase:'idle',progress:0,message:''};
     let entries=[];
     window.fire=(evt,payload)=>listeners[evt]?.({payload});
@@ -33,7 +34,7 @@ try {
       window:{getCurrentWindow:()=>native},
       core:{invoke:async(cmd,args)=>{
         calls.push(cmd);
-        if(cmd==='snapshot')return {version:'0.3.2',defaultKey,tray:true,autostart:false,mic:'granted',settings,status,platform:linux?'linux':'macos',dir:'/tmp/audio',shortcut:true,access:linux};
+        if(cmd==='snapshot')return {version:'0.3.3',systemLanguage,defaultKey,tray:true,autostart:false,mic:'granted',settings,status,platform:linux?'linux':'macos',dir:'/tmp/audio',shortcut:true,access:linux};
         if(cmd==='entries')return entries;
         if(cmd==='permissions')return window.testPermissions||{access:linux,mic:'granted'};
         if(cmd==='save_settings'&&args.settings.hotkey==='Alt+KeyX')throw 'Сочетание занято или недоступно. Выберите другое.';
@@ -59,11 +60,12 @@ try {
   const load=async file=>page.goto(new URL('../ui/'+file+'.html',import.meta.url).href);
   const shot=async name=>page.screenshot({path:new URL(name+'.png',out).pathname});
   const expectText=async (selector,text)=>assert.equal(await page.textContent(selector),text);
-  await load('index');
+  await page.goto(new URL('../ui/index.html?english',import.meta.url).href);
   await page.waitForSelector('#continue:enabled',{timeout:3000});
   await shot('welcome');
   assert.ok(await page.isHidden('#windowControls'));
-  await page.selectOption('header .interface','en');
+  assert.equal(await page.locator('header select,#welcome select').count(),0);
+  assert.equal(await page.locator('#appPrefs .languages select').count(),2);
   await expectText('#welcome h1','Set up dictation');
   await page.click('#welcome .editKey');
   await page.keyboard.press('Control+Shift+d');
@@ -77,8 +79,18 @@ try {
   await page.click('#defaultKey');
   await page.click('#saveKey');
   assert.equal(await page.evaluate(()=>saved.hotkey),'Alt+Shift+Space');
-  await page.selectOption('header .interface','ru');
-  await expectText('#version','0.3.2');
+  await page.click('#continue');
+  await page.click('#engine');
+  await expectText('#language','English');
+  await expectText('#appPrefs .languages .row:last-child label span','System default');
+  await page.selectOption('.interface','ru');
+  await expectText('#prefs h2','Настройки');
+  await expectText('#language','English');
+  await load('index');
+  await page.waitForSelector('#continue:enabled');
+  await expectText('#welcome h1','Настроим диктовку');
+  assert.ok(await page.evaluate(()=>!calls.includes('request_permission')));
+  await expectText('#version','0.3.3');
   await page.evaluate(()=>fire('status',{phase:'loading',progress:45}));
   assert.ok(await page.isDisabled('#continue'));
   await page.evaluate(()=>fire('status',{phase:'failed',message:'Нет сети'}));
@@ -86,11 +98,18 @@ try {
   await page.evaluate(()=>fire('status',{phase:'idle'}));
   await page.click('#allowPaste');
   assert.ok(await page.evaluate(()=>calls.includes('request_permission')));
+  assert.match(await page.textContent('#skipNote'),/Универсального доступа/);
   await page.click('#continue');
   await page.waitForSelector('#accessHint');
+  await page.click('#accessHint button');
+  assert.ok(await page.isVisible('#pasteRecovery[open] p'));
+  await shot('recovery');
+  await page.click('#pasteRecovery summary');
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   await shot('home');
   await page.click('#record');
+  assert.ok(await page.isDisabled('#lang'));
   await page.evaluate(()=>fire('meter',[5,.55,'Привет, проверка записи. Давай встретимся завтра в 5 часов вечера.']));
   await expectText('#timer','00:05');
   await shot('recording');
@@ -151,6 +170,7 @@ try {
   assert.ok(await page.isHidden('#grant')&&await page.isVisible('#grantMic'));
   await permissions(true,'granted');
   assert.ok(await page.isHidden('.permissionActions'));
+  assert.ok(await page.isHidden('#pasteRecovery'));
   await permissions(false,'granted');
   assert.ok(await page.isVisible('#grant')&&await page.isHidden('#grantMic'));
   assert.ok(await page.isVisible('#permission'));
@@ -167,7 +187,9 @@ try {
   await equalButtons();
   await page.click('#appTab');
   await permissions(false,'granted');
-  await page.selectOption('#appPrefs .interface','ru');
+  await page.selectOption('#appPrefs .interface','system');
+  await expectText('#prefs h2','Настройки');
+  assert.equal(await page.evaluate(()=>saved.interface),'system');
   await page.click('#tray');await page.click('#autostart');
   assert.ok(await page.isChecked('#autostart'));
   assert.ok(await page.evaluate(()=>!saved.show_tray&&saved.copy_after));
@@ -181,7 +203,12 @@ try {
   assert.ok(await page.evaluate(()=>!saved.copy_after));
   assert.ok(await page.isVisible('#permission'));
   await page.keyboard.press('Escape');
+  await page.click('#engine');
+  assert.ok(await page.isVisible('#appPrefs #lang'));
   await page.selectOption('#lang','uk');
+  assert.equal(await page.evaluate(()=>saved.lang),'uk');
+  await expectText('#prefs h2','Настройки');
+  await page.keyboard.press('Escape');
   await expectText('#language','Українська');
   await page.click('#add');
   assert.ok(await page.evaluate(()=>calls.includes('choose')));
@@ -193,6 +220,10 @@ try {
   await page.setViewportSize({width:640,height:530});
   await load('index');await page.click('#continue');await page.waitForSelector('#record:enabled');
   await shot('small');
+  await page.click('#engine');
+  assert.ok(await page.locator('.languages .row').evaluateAll(nodes=>nodes.every(el=>el.scrollWidth<=el.clientWidth)));
+  await shot('small-languages');
+  await page.keyboard.press('Escape');
   await page.setViewportSize({width:900,height:672});
   await page.goto(new URL('../ui/index.html?linux',import.meta.url).href);
   await page.waitForSelector('#continue:enabled');
@@ -201,6 +232,7 @@ try {
   await page.waitForSelector('#record:enabled');
   await page.waitForTimeout(300);
   await shot('linux');
+  assert.ok(await page.isHidden('#pasteRecovery'));
   await expectText('#record kbd','CtrlAltПробел');
   await page.hover('#maximize');
   await page.click('#maximize');

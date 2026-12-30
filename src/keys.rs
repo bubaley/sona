@@ -159,7 +159,7 @@ async fn portal(
     let mut closed = session.receive_closed().await?;
     let trigger = portal_key(value);
     let id = "dictate";
-    let name = if app.state::<Shared>().prefs.lock().unwrap().interface == "en" {
+    let name = if app.state::<Shared>().prefs.lock().unwrap().ui_language() == "en" {
         "Dictate with Sona"
     } else {
         "Диктовка в Sona"

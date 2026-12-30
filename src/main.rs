@@ -33,6 +33,24 @@ use tauri_plugin_dialog::DialogExt;
 
 use uuid::Uuid;
 
+// Speech supports Ukrainian as well as the two interface languages.
+fn language_defaults(locale: &str) -> (&'static str, &'static str) {
+    let tag = locale
+        .split(['-', '_', '.', '@'])
+        .next()
+        .unwrap_or_default();
+    match tag.to_ascii_lowercase().as_str() {
+        "ru" => ("ru", "ru"),
+        "uk" => ("en", "uk"),
+        _ => ("en", "en"),
+    }
+}
+
+fn system_languages() -> (&'static str, &'static str) {
+    static LANGUAGES: OnceLock<(&str, &str)> = OnceLock::new();
+    *LANGUAGES.get_or_init(|| language_defaults(&sys_locale::get_locale().unwrap_or_default()))
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct Preferences {
@@ -46,12 +64,21 @@ struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
-            lang: "ru".into(),
-            interface: "ru".into(),
+            lang: system_languages().1.into(),
+            interface: "system".into(),
             hotkey: keys::default_key().into(),
             copy_after: false,
             show_tray: true,
             onboarded: false,
+        }
+    }
+}
+
+impl Preferences {
+    fn ui_language(&self) -> &str {
+        match self.interface.as_str() {
+            "system" => system_languages().0,
+            other => other,
         }
     }
 }
@@ -379,6 +406,7 @@ fn mounted(window: tauri::WebviewWindow, state: State<Shared>) {
 fn snapshot(app: AppHandle, state: State<Shared>) -> serde_json::Value {
     serde_json::json!({"status":state.status.lock().unwrap().clone(),"settings":state.prefs.lock().unwrap().clone(),
         "version":app.package_info().version.to_string(),"autostart":app.autolaunch().is_enabled().ok(),
+        "systemLanguage":system_languages().0,
         "defaultKey":keys::default_key(),"wayland":keys::wayland(),"keyLabel":state.keys.label.lock().unwrap().clone(),
         "tray":app.tray_by_id("sona").is_some(),"mic":platform::mic_state(),
         "shortcut":state.shortcut.load(Ordering::Relaxed),"access":platform::access(false),"platform":std::env::consts::OS,"dir":state.history})
@@ -401,7 +429,7 @@ impl TrayLabels {
 #[tauri::command]
 fn save_settings(app: AppHandle, state: State<Shared>, settings: Preferences) -> Response<()> {
     if !matches!(settings.lang.as_str(), "ru" | "en" | "uk")
-        || !matches!(settings.interface.as_str(), "ru" | "en")
+        || !matches!(settings.interface.as_str(), "system" | "ru" | "en")
     {
         return Err("Неизвестный язык".into());
     }
@@ -431,9 +459,9 @@ fn save_settings(app: AppHandle, state: State<Shared>, settings: Preferences) ->
         }
         return Err(message(e));
     }
-    if settings.interface != prefs.interface {
-        app.state::<TrayLabels>().localize(&settings.interface);
-        let _ = app.emit("interface", &settings.interface);
+    if settings.ui_language() != prefs.ui_language() {
+        app.state::<TrayLabels>().localize(settings.ui_language());
+        let _ = app.emit("interface", settings.ui_language());
     }
     *state.prefs.lock().unwrap() = settings;
     Ok(())
@@ -453,10 +481,9 @@ async fn request_permission(app: AppHandle, mic: bool) -> Response<()> {
                 .map_err(message)?;
         } else {
             app.run_on_main_thread(move || {
-                if !mic {
-                    platform::access(true);
+                if mic || !platform::access(true) {
+                    platform::open_privacy(mic);
                 }
-                platform::open_privacy(mic);
             })
             .map_err(message)?;
         }
@@ -519,7 +546,7 @@ fn choose(app: AppHandle) {
     app.dialog()
         .file()
         .add_filter(
-            if app.state::<Shared>().prefs.lock().unwrap().interface == "en" {
+            if app.state::<Shared>().prefs.lock().unwrap().ui_language() == "en" {
                 "Audio files"
             } else {
                 "Аудиофайлы"
@@ -622,7 +649,7 @@ fn main() {
             let quit = MenuItem::with_id(app, "quit", "Выйти", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &record, &quit])?;
             let labels = TrayLabels([open, record, quit]);
-            labels.localize(&service.prefs.lock().unwrap().interface);
+            labels.localize(service.prefs.lock().unwrap().ui_language());
             app.manage(labels);
             let tray = TrayIconBuilder::with_id("sona")
                 .icon_templated(tauri::include_image!("icons/tray.png"))
@@ -725,11 +752,31 @@ fn main() {
 mod tests {
     use super::*;
     #[test]
+    fn language_defaults_follow_the_os_and_keep_explicit_choices() {
+        assert_eq!(language_defaults("ru-RU"), ("ru", "ru"));
+        assert_eq!(language_defaults("RU_RU.UTF-8"), ("ru", "ru"));
+        assert_eq!(language_defaults("uk-UA"), ("en", "uk"));
+        for locale in ["en-GB", "de_DE", "C.UTF-8", ""] {
+            assert_eq!(language_defaults(locale), ("en", "en"));
+        }
+        let fresh = Preferences::default();
+        assert_eq!(fresh.ui_language(), system_languages().0);
+        assert_eq!(fresh.lang, system_languages().1);
+        for language in ["ru", "en"] {
+            let saved: Preferences =
+                serde_json::from_value(serde_json::json!({"lang":"uk","interface":language}))
+                    .unwrap();
+            assert_eq!(saved.ui_language(), language);
+            assert_eq!(saved.lang, "uk");
+        }
+    }
+
+    #[test]
     fn old_preferences_keep_language_and_default_to_no_copy() {
         let old: Preferences = serde_json::from_str(r#"{"lang":"uk","auto_paste":false}"#).unwrap();
         assert_eq!(old.lang, "uk");
         assert_eq!(old.hotkey, keys::default_key());
-        assert_eq!(old.interface, "ru");
+        assert_eq!(old.interface, "system");
         assert!(old.show_tray && !old.onboarded && !old.copy_after);
         let fresh = Preferences::default();
         assert!(!fresh.copy_after);

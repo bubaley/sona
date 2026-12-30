@@ -17,11 +17,11 @@ cp -R /fixtures/models "$dir"/
 cp /out/sona-linux-x64 "$HOME/sona"
 chmod +x "$HOME/sona"
 ldd ./sona | grep 'not found' && exit 1 || true
-echo '{"show_tray":false,"onboarded":true}' > "$dir/settings.json"
+echo '{"lang":"ru","show_tray":false,"onboarded":true}' > "$dir/settings.json"
 for mode in tap hold; do
 if test "$mode" = hold; then
   export SONA_TEST_CUSTOM=1
-  echo '{"show_tray":false,"onboarded":true,"hotkey":"Ctrl+Shift+KeyD","interface":"en"}' > "$dir/settings.json"
+  echo '{"lang":"ru","show_tray":false,"onboarded":true,"hotkey":"Ctrl+Shift+KeyD","interface":"en"}' > "$dir/settings.json"
 fi
 : > "$dir/status.json"
 ./sona --background &

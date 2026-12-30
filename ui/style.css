@@ -23,12 +23,10 @@ header{height:68px;flex:none;padding:0 var(--inset)}
 .mac .brand{border-left:1px solid #ffffff24;padding-left:19px}
 .brand{font-size:21px;letter-spacing:-.7px;line-height:24px;font-weight:650;gap:10px}
 .brand i{width:25px;height:25px}
-.tools{gap:16px;margin-right:-7px}
-.line{width:1px;height:16px;background:var(--line)}
+.tools{margin-right:-7px}
 .locale,.filter{position:relative;cursor:pointer;font-size:13px;font-weight:500;gap:8px;color:#ceced2}
 .locale:hover,.filter:hover,.filter.on{color:white}
-.locale i{width:16px;height:16px}
-.locale i:last-of-type{width:13px;height:13px;color:#aaaab1}
+.locale i{width:13px;height:13px;color:#aaaab1}
 select{appearance:none;position:absolute;inset:0;width:100%;height:100%;opacity:0}
 .icon,.filter{width:32px;height:32px;border-radius:9px;color:#b1b1b8;justify-content:center}
 .icon:hover,.filter:hover,.filter.on{background:#ffffff10;color:white}
@@ -176,7 +174,6 @@ body.library-mode .library{min-height:0}
   main:has(.banner:not([hidden])) .deck{height:197px}
   main:has(.banner:not([hidden])) .art{display:none}
 }
-body:not(.setup) header>.uiLanguage{display:none}
 .step>.keyActions,.keyActions{flex:none;display:flex;align-items:center;gap:7px}
 .keyActions button{height:34px;padding:0 7px;border-radius:8px;color:#babac2}
 .keyActions .editKey{background:#ffffff09;border:1px solid #ffffff14}
@@ -208,7 +205,7 @@ body:not(.setup) header>.uiLanguage{display:none}
 #prefs,#keyEditor{background:#19191c;padding:22px;border-radius:22px}
 #prefs h2:focus{outline:none}
 #prefs h2,#keyEditor h2{font-size:21px;letter-spacing:-.55px;font-weight:625}
-#prefs .switcher{margin:16px 0;background:#101012;border:1px solid #ffffff0a}
+#prefs .switcher{margin:12px 0;background:#101012;border:1px solid #ffffff0a}
 #prefs section{margin:0;padding:15px 16px;border:1px solid #ffffff0b;background:#222225;border-radius:15px}
 #prefs section+section{margin-top:9px}
 #prefs b{display:flex;align-items:center;gap:9px;font-weight:560}
@@ -221,11 +218,23 @@ body:not(.setup) header>.uiLanguage{display:none}
 #prefs .editKey:hover>span{background:#ffffff1a}
 #prefs kbd span{background:#18181b;padding:0 5px;height:24px;border:1px solid #ffffff16}
 #prefs .shortcutCard .row{flex-wrap:wrap;gap:10px}
-#prefs .tray{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
-#prefs .uiLanguage i:first-child{display:none}
-#prefs .uiLanguage{color:#e4e4e8}
-#modelState{color:#c3c3c9}
-#prefs #appPrefs>section:last-child{padding:6px 0 0;border:none;background:none;justify-content:center}
+#prefs #appPrefs section{padding-block:12px}
+#prefs #appPrefs p,#directory{margin-top:4px}
+#prefs .updates{gap:10px}
+#prefs .updates>div{min-width:0}
+#prefs .tray{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+#prefs .languages .row~.row{margin-top:8px}
+#prefs .languages .row:first-child{border-bottom:1px solid var(--line);padding-bottom:10px}
+#prefs .locale{padding:7px 10px;min-width:130px;justify-content:space-between;border-radius:9px;background:#ffffff0b;border:1px solid #ffffff12;color:#ededf0;font-size:12px}
+#prefs .locale:hover{background:#ffffff18}
+#prefs .locale:has(select:disabled){opacity:.5;cursor:default}
+.locale select:disabled{cursor:default}
+#modelState{color:#aaaab1;font-size:12px}
+#pasteRecovery{margin:8px 0 0 26px;font-size:12px;line-height:1.45}
+#pasteRecovery summary{cursor:pointer;color:#dedee5}
+#pasteRecovery summary:hover{color:white}
+#prefs #pasteRecovery p{margin-left:0}
+#prefs #appPrefs>section:last-child{padding:0;border:none;background:none;justify-content:center}
 #prefs #quit{font-size:12px;height:26px}
 #keyEditor{width:min(466px,92vw);box-shadow:0 15px 90px #000b}
 #keyEditor::backdrop{background:#08080a88;backdrop-filter:blur(4px)}

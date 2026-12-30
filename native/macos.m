@@ -19,11 +19,9 @@ bool sona_mic(void) {
 }
 
 bool sona_access(bool prompt) {
-    if (prompt && !AXIsProcessTrusted()) {
-        NSDictionary *options = @{(__bridge NSString *)kAXTrustedCheckOptionPrompt:@YES};
-        return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
-    }
-    return AXIsProcessTrusted();
+    // Test the permission CGEventPost actually needs. Only an explicit user
+    // action may request access, never a status refresh or a paste attempt.
+    return CGPreflightPostEventAccess() || (prompt && CGRequestPostEventAccess());
 }
 
 int sona_mic_state(void) {
@@ -104,7 +102,7 @@ static int pasteText(NSPasteboard *board, NSString *text, bool keep, bool allowe
 int sona_paste(const uint8_t *bytes, size_t length, bool keep) {
     @autoreleasepool {
         NSString *text = [[NSString alloc] initWithBytes:bytes length:length encoding:NSUTF8StringEncoding];
-        return pasteText(NSPasteboard.generalPasteboard, text, keep, AXIsProcessTrusted(), postPaste);
+        return pasteText(NSPasteboard.generalPasteboard, text, keep, sona_access(false), postPaste);
     }
 }
 
