@@ -10,7 +10,9 @@ static gboolean passed;
 
 static gboolean toggle(gpointer arg) {
     Display *d = GDK_DISPLAY_XDISPLAY(gdk_display_get_default());
-    const KeySym keys[] = {XK_Alt_L, XK_Shift_L, XK_space};
+    const KeySym standard[] = {XK_Control_L, XK_Alt_L, XK_space};
+    const KeySym custom[] = {XK_Control_L, XK_Shift_L, XK_d};
+    const KeySym *keys = g_getenv("SONA_TEST_CUSTOM") ? custom : standard;
     const int action = GPOINTER_TO_INT(arg);
     if (action >= 0)
         for (int i=0; i<3; ++i) XTestFakeKeyEvent(d,XKeysymToKeycode(d,keys[i]),True,25);

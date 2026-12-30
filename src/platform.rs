@@ -140,7 +140,7 @@ mod native {
         true
     }
     pub fn access(_: bool) -> bool {
-        std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some()
+        !crate::keys::wayland() && std::env::var_os("DISPLAY").is_some()
     }
     fn owner() -> anyhow::Result<u32> {
         let (c, _) = x11rb::connect(None)?;

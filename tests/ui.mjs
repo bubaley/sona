@@ -11,7 +11,7 @@ try {
   page.on('pageerror',err=>errors.push(err.message));
   await page.addInitScript(()=>{
     const listeners={};
-    const settings=window.saved={lang:'ru',copy_after:false,show_tray:true,onboarded:false};
+    const settings=window.saved={lang:'ru',interface:'ru',hotkey:'Alt+Shift+Space',copy_after:false,show_tray:true,onboarded:false};
     const status={phase:'idle',progress:0,message:''};
     let entries=[];
     window.fire=(evt,payload)=>listeners[evt]?.({payload});
@@ -19,9 +19,10 @@ try {
     window.__TAURI__={
       core:{invoke:async(cmd,args)=>{
         calls.push(cmd);
-        if(cmd==='snapshot')return {version:'0.2.1',tray:true,autostart:false,mic:'granted',settings,status,platform:'macos',dir:'/tmp/audio',shortcut:true,access:false};
+        if(cmd==='snapshot')return {version:'0.3.0',defaultKey:'Alt+Shift+Space',tray:true,autostart:false,mic:'granted',settings,status,platform:'macos',dir:'/tmp/audio',shortcut:true,access:false};
         if(cmd==='entries')return entries;
         if(cmd==='permissions')return {access:false,mic:'granted'};
+        if(cmd==='save_settings'&&args.settings.hotkey==='Alt+KeyX')throw 'Сочетание занято или недоступно. Выберите другое.';
         if(cmd==='save_settings')Object.assign(settings,args.settings);
         if(cmd==='autostart')return args.enabled;
         if(cmd==='check_update')return window.newVersion||null;
@@ -47,7 +48,18 @@ try {
   await load('index');
   await page.waitForSelector('#continue:enabled',{timeout:3000});
   await shot('welcome');
-  await expectText('#version','0.2.1');
+  await page.selectOption('header .interface','en');
+  await expectText('#welcome h1','Set up dictation');
+  await page.click('#welcome .editKey');
+  await page.keyboard.press('Control+Shift+d');
+  assert.equal(await page.evaluate(()=>saved.hotkey),'Ctrl+Shift+KeyD');
+  await page.click('#welcome .editKey');
+  await page.keyboard.press('Alt+x');
+  assert.equal(await page.evaluate(()=>saved.hotkey),'Ctrl+Shift+KeyD');
+  await page.click('#welcome .resetKey');
+  assert.equal(await page.evaluate(()=>saved.hotkey),'Alt+Shift+Space');
+  await page.selectOption('header .interface','ru');
+  await expectText('#version','0.3.0');
   await page.evaluate(()=>fire('status',{phase:'loading',progress:45}));
   assert.ok(await page.isDisabled('#continue'));
   await page.evaluate(()=>fire('status',{phase:'failed',message:'Нет сети'}));
@@ -85,6 +97,11 @@ try {
   await page.click('#keepCopy');
   await page.click('#appTab');
   await page.waitForTimeout(250);await shot('app-settings');
+  await page.selectOption('#appPrefs .interface','en');
+  await expectText('#prefs h2','Settings');
+  await expectText('#record span','Start recording');
+  assert.equal(await page.evaluate(()=>saved.lang),'ru');
+  await page.selectOption('#appPrefs .interface','ru');
   await page.click('#tray');await page.click('#autostart');
   assert.ok(await page.isChecked('#autostart'));
   assert.ok(await page.evaluate(()=>!saved.show_tray&&saved.copy_after));

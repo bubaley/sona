@@ -11,6 +11,10 @@ export default [
     languageOptions: { sourceType: 'script', globals: globals.browser },
   },
   {
+    files: ['ui/main.js','ui/hud.js'],
+    languageOptions: { globals: { t: 'readonly', setLocale: 'readonly' } },
+  },
+  {
     files: ['ui/main.js'],
     languageOptions: { globals: { icons: 'readonly', icon: 'readonly' } },
   },

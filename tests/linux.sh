@@ -18,6 +18,12 @@ cp /out/sona-linux-x64 "$HOME/sona"
 chmod +x "$HOME/sona"
 ldd ./sona | grep 'not found' && exit 1 || true
 echo '{"show_tray":false,"onboarded":true}' > "$dir/settings.json"
+for mode in tap hold; do
+if test "$mode" = hold; then
+  export SONA_TEST_CUSTOM=1
+  echo '{"show_tray":false,"onboarded":true,"hotkey":"Ctrl+Shift+KeyD","interface":"en"}' > "$dir/settings.json"
+fi
+: > "$dir/status.json"
 ./sona --background &
 pid=$!
 for n in $(seq 1 50); do
@@ -33,7 +39,6 @@ grep -q '"shortcut":true' "$dir/status.json"
 grep -q '"model":true' "$dir/status.json"
 cc /fixtures/receiver.c -o receiver $(pkg-config --cflags --libs gtk+-3.0) -lX11 -l:libXtst.so.6
 printf "clipboard-before-dictation" | xclip -in -selection clipboard
-for mode in tap hold; do
 echo "Testing $mode"
 SONA_ISOLATED_XVFB=1 ./receiver "$mode" &
 receiver=$!
@@ -45,6 +50,8 @@ echo
 sleep 1
 xclip -o -selection clipboard | grep 'clipboard-before-dictation'
 kill -0 "$pid"
+kill "$pid"
+wait "$pid" || true
 done
 test "$(find "$dir/history" -name '*.json' | wc -l)" -eq 2
 echo "X11 tap and hold, microphone, persistence, clipboard and paste OK"

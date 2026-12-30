@@ -1,5 +1,7 @@
 /* exported icons, icon */
 const paths = {
+  keyboard:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"/>',
+  pencil:'<path d="m15 5 4 4M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z"/>',
   brand:'<g fill="currentColor" stroke="none" transform="translate(12 12) skewX(-11) scale(.88)"><rect x="-11.6" y="-3" width="3.2" height="6" rx="1.6"/><rect x="-6.6" y="-8" width="3.2" height="16" rx="1.6"/><rect x="-1.6" y="-11.5" width="3.2" height="23" rx="1.6"/><rect x="3.4" y="-6.5" width="3.2" height="13" rx="1.6"/><rect x="8.4" y="-3" width="3.2" height="6" rx="1.6"/></g>',
   mic:'<rect x="8.5" y="2" width="7" height="13" rx="3.5"/><path d="M5 10.5v1a7 7 0 0 0 14 0v-1M12 19v3"/>',
   gear:'<path d="m9.5 3 .6-1h3.8l1 2.8 2 .9 2.8-1 2 3.5-2 2.2v3.2l2 2.2-2 3.5-2.8-1-2 .9-1 2.8h-3.8l-1-2.8-2-.9-2.8 1-2-3.5 2-2.2v-3.2l-2-2.2 2-3.5 2.8 1 2-.9z"/><circle cx="12" cy="12" r="3.5"/>',

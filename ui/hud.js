@@ -16,7 +16,7 @@ function renderStatus(s) {
     bars.forEach(b=>b.style.height='3px');
   }
   $('#message').classList.toggle('copied',phase==='idle'&&s.message.startsWith('Текст скопирован'));
-  $('#message').textContent=phase==='starting'?'Подключаю микрофон…':phase==='idle'?s.message:'Распознаю…';
+  $('#message').textContent=t(phase==='starting'?'Подключаю микрофон…':phase==='idle'?s.message:'Распознаю…');
 }
 function meter([duration,level,caption]){
   if(phase!=='recording')return;
@@ -34,5 +34,5 @@ function meter([duration,level,caption]){
     v.style.height=(3+level*(2+weights[i]*14)*rhythm)+'px';
   });
 }
-Promise.all([listen('status',e=>renderStatus(e.payload)),listen('meter',e=>meter(e.payload))])
-  .then(()=>window.__TAURI__.core.invoke('snapshot')).then(s=>renderStatus(s.status)).then(()=>window.__TAURI__.core.invoke('mounted'));
+Promise.all([listen('interface',e=>setLocale(e.payload)),listen('status',e=>renderStatus(e.payload)),listen('meter',e=>meter(e.payload))])
+  .then(()=>window.__TAURI__.core.invoke('snapshot')).then(s=>{setLocale(s.settings.interface);renderStatus(s.status)}).then(()=>window.__TAURI__.core.invoke('mounted'));

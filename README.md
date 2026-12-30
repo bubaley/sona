@@ -6,13 +6,15 @@ Local desktop dictation in Russian, English and Ukrainian. The Rust backend uses
 
 Choose a language before recording or importing. The first launch downloads about 36 MB from [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR). A pinned revision and SHA-256 checks protect the cache. Speech recognition then works offline. Microphone and file audio stay on the device.
 
-1. Put the caret in the destination app. Press Option+Shift+Space on macOS, Alt+Shift+Space on Windows or X11. Tap again to finish, or hold the shortcut for at least 350 ms and release to finish. Short live captions are provisional. A second pass uses the complete recording. If that pass returns nothing, Sona uses the finalized live transcript.
+1. Put the caret in the destination app. Press Option+Shift+Space on macOS, Alt+Shift+Space on Windows or Ctrl+Alt+Space on Linux. Click the shortcut during setup or in Settings → Dictation to change it. Tap again to finish, or hold the shortcut for at least 350 ms and release to finish. Short live captions are provisional. A second pass uses the complete recording. If that pass returns nothing, Sona uses the finalized live transcript.
 2. Shortcut dictation always attempts insertion at the current caret. Keep the intended editor focused until insertion finishes. On macOS, grant Microphone and Accessibility during setup or use the permission notice above the recorder. Sona sends Command+V without inspecting the destination field. Elevated Windows apps may reject input. Sending input cannot guarantee that an editor accepted it.
 3. **Keep text on the clipboard** is off by default. Windows uses Unicode input. macOS and X11 temporarily place text on the clipboard for pasting, then restore supported previous contents unless the clipboard changed. Third-party clipboard managers may see the temporary text. Turn the switch on to keep the transcript after every dictation. The main record button saves to history and follows this switch without inserting elsewhere.
 4. Drag one local audio file into the main window or use Import. Imported files go to history without pasting or copying. WAV, MP3, AAC in M4A, Ogg Opus and FLAC have been exercised with a synthesized Russian sentence. History supports playback, search, filters, manual copy, deletion and retry with the selected language. A successful retry replaces the old transcript.
 5. Closing the main window keeps shortcuts available and hides the Dock icon on macOS. Settings → Application has separate controls for launch at login (off by default) and the tray icon (on by default). Login launches Sona in the background without activating the microphone. Open Sona again to restore the window. Quit from Settings or the tray.
 
-For Wayland, start Sona and bind `sona --toggle` to a system shortcut for the running app. Use Ctrl+V or copy from history. Clipboard integration depends on compositor support.
+Choose Russian or English for the interface in setup or Settings → App. The speech language is selected separately in the main window.
+
+On Wayland, approve the shortcut in the desktop portal. The desktop controls the actual binding. If GlobalShortcuts is unavailable, bind `sona --toggle` to a system shortcut for the running app (tap mode). Use Ctrl+V with copying enabled or copy from history. Clipboard integration depends on compositor support.
 
 ## Packages and updates
 
@@ -20,7 +22,7 @@ Choose the installer for your system in [Releases](https://github.com/bubaley/so
 
 - Apple Silicon, macOS 12 or later. Open the DMG and drag Sona to Applications. The app is ad-hoc signed, without Apple notarization. macOS may require approval in Privacy & Security and a fresh grant of Accessibility after updates.
 - Windows x64. Run the NSIS installer ending in `-setup.exe`. The app uses WebView2. The installer does not have a Windows publisher certificate.
-- Linux x64. Make the AppImage executable or run `sudo apt install ./Sona-0.2.1-linux-amd64.deb` in the downloads folder on Ubuntu 24.04. A desktop session and audio input are required.
+- Linux x64. Make the AppImage executable or run `sudo apt install ./Sona-0.3.0-linux-amd64.deb` in the downloads folder on Ubuntu 24.04. A desktop session and audio input are required.
 
 Sona checks GitHub Releases at startup and every six hours. Use Settings → Application to check manually or install an available version while idle. The app verifies the update signature with its embedded public key before installation and restart. You do not need to download the signatures, manifest or macOS update archive manually.
 

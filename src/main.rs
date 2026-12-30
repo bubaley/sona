@@ -6,6 +6,7 @@ mod updates;
 use tauri_plugin_autostart::ManagerExt;
 mod gesture;
 mod history;
+mod keys;
 mod model;
 mod platform;
 
@@ -21,7 +22,7 @@ use std::{
         mpsc::{self, Receiver, Sender},
     },
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tauri::{
     AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent,
@@ -29,13 +30,15 @@ use tauri::{
     tray::TrayIconBuilder,
 };
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
 use uuid::Uuid;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct Preferences {
     lang: String,
+    interface: String,
+    hotkey: String,
     copy_after: bool,
     show_tray: bool,
     onboarded: bool,
@@ -44,6 +47,8 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             lang: "ru".into(),
+            interface: "ru".into(),
+            hotkey: keys::default_key().into(),
             copy_after: false,
             show_tray: true,
             onboarded: false,
@@ -73,6 +78,7 @@ struct Service {
     prefs: Mutex<Preferences>,
     stop: Mutex<Option<Sender<()>>>,
     clipboard: Mutex<Option<arboard::Clipboard>>,
+    keys: keys::Keys,
     shortcut: AtomicBool,
     main_ready: AtomicBool,
     hud_ready: AtomicBool,
@@ -107,6 +113,7 @@ impl Service {
             prefs: Mutex::new(prefs),
             stop: Mutex::new(None),
             clipboard: Mutex::new(None),
+            keys: keys::Keys::default(),
             shortcut: AtomicBool::new(false),
             main_ready: AtomicBool::new(false),
             hud_ready: AtomicBool::new(false),
@@ -372,16 +379,33 @@ fn mounted(window: tauri::WebviewWindow, state: State<Shared>) {
 fn snapshot(app: AppHandle, state: State<Shared>) -> serde_json::Value {
     serde_json::json!({"status":state.status.lock().unwrap().clone(),"settings":state.prefs.lock().unwrap().clone(),
         "version":app.package_info().version.to_string(),"autostart":app.autolaunch().is_enabled().ok(),
+        "defaultKey":keys::default_key(),"wayland":keys::wayland(),"keyLabel":state.keys.label.lock().unwrap().clone(),
         "tray":app.tray_by_id("sona").is_some(),"mic":platform::mic_state(),
         "shortcut":state.shortcut.load(Ordering::Relaxed),"access":platform::access(false),"platform":std::env::consts::OS,"dir":state.history})
 }
 
+struct TrayLabels([MenuItem<tauri::Wry>; 3]);
+impl TrayLabels {
+    fn localize(&self, interface: &str) {
+        let labels = if interface == "en" {
+            ["Open Sona", "Start / stop recording", "Quit"]
+        } else {
+            ["Открыть Sona", "Начать / остановить запись", "Выйти"]
+        };
+        for (item, label) in self.0.iter().zip(labels) {
+            let _ = item.set_text(label);
+        }
+    }
+}
+
 #[tauri::command]
 fn save_settings(app: AppHandle, state: State<Shared>, settings: Preferences) -> Response<()> {
-    if !matches!(settings.lang.as_str(), "ru" | "en" | "uk") {
+    if !matches!(settings.lang.as_str(), "ru" | "en" | "uk")
+        || !matches!(settings.interface.as_str(), "ru" | "en")
+    {
         return Err("Неизвестный язык".into());
     }
-    let mut prefs = state.prefs.lock().unwrap();
+    let prefs = state.prefs.lock().unwrap().clone();
     let mut file = tempfile::NamedTempFile::new_in(&state.root).map_err(message)?;
     serde_json::to_writer(&mut file, &settings).map_err(message)?;
     let tray = app
@@ -390,13 +414,27 @@ fn save_settings(app: AppHandle, state: State<Shared>, settings: Preferences) ->
     if let Some(icon) = &tray {
         icon.set_visible(settings.show_tray).map_err(message)?;
     }
+    let remap = prefs.hotkey != settings.hotkey;
+    if remap && let Err(err) = keys::replace(&app, &settings.hotkey, Some(&prefs.hotkey)) {
+        if let Some(icon) = tray {
+            let _ = icon.set_visible(prefs.show_tray);
+        }
+        return Err(err);
+    }
     if let Err(e) = file.persist(state.root.join("settings.json")) {
+        if remap {
+            let _ = keys::replace(&app, &prefs.hotkey, Some(&settings.hotkey));
+        }
         if let Some(icon) = tray {
             let _ = icon.set_visible(prefs.show_tray);
         }
         return Err(message(e));
     }
-    *prefs = settings;
+    if settings.interface != prefs.interface {
+        app.state::<TrayLabels>().localize(&settings.interface);
+        let _ = app.emit("interface", &settings.interface);
+    }
+    *state.prefs.lock().unwrap() = settings;
     Ok(())
 }
 
@@ -480,7 +518,11 @@ fn choose(app: AppHandle) {
     app.dialog()
         .file()
         .add_filter(
-            "Аудиофайлы",
+            if app.state::<Shared>().prefs.lock().unwrap().interface == "en" {
+                "Audio files"
+            } else {
+                "Аудиофайлы"
+            },
             &[
                 "mp3", "wav", "aac", "flac", "m4a", "ogg", "oga", "opus", "mp4", "aiff", "webm",
                 "mkv", "caf",
@@ -541,11 +583,11 @@ fn main() {
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             mounted,
             snapshot,
             save_settings,
+            keys::edit_shortcut,
             permissions,
             request_permission,
             autostart,
@@ -563,22 +605,7 @@ fn main() {
         .setup(|app| {
             let service = Arc::new(Service::new(app.path().app_local_data_dir()?)?);
             app.manage(service.clone());
-            let keys = Shortcut::new(Some(Modifiers::ALT | Modifiers::SHIFT), Code::Space);
-            let gesture = Mutex::new(gesture::Gesture::default());
-            let ok = app
-                .global_shortcut()
-                .on_shortcut(keys, move |app, _, event| {
-                    let pressed = event.state == ShortcutState::Pressed;
-                    let release = gesture
-                        .lock()
-                        .unwrap()
-                        .update(pressed, Instant::now(), || shortcut(app));
-                    if let Some(epoch) = release {
-                        app.state::<Shared>().release(app, epoch);
-                    }
-                })
-                .is_ok();
-            service.shortcut.store(ok, Ordering::Relaxed);
+            keys::setup(app.handle())?;
             let open = MenuItem::with_id(app, "open", "Открыть Sona", true, None::<&str>)?;
             let record = MenuItem::with_id(
                 app,
@@ -589,6 +616,9 @@ fn main() {
             )?;
             let quit = MenuItem::with_id(app, "quit", "Выйти", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &record, &quit])?;
+            let labels = TrayLabels([open, record, quit]);
+            labels.localize(&service.prefs.lock().unwrap().interface);
+            app.manage(labels);
             let tray = TrayIconBuilder::with_id("sona")
                 .icon_templated(tauri::include_image!("icons/tray.png"))
                 .tooltip("Sona")
@@ -627,6 +657,10 @@ fn main() {
             match event {
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
+                    w.state::<Shared>()
+                        .keys
+                        .editing
+                        .store(false, Ordering::Relaxed);
                     if w.hide().is_ok() {
                         #[cfg(target_os = "macos")]
                         // Tao's set_dock_visibility ignores hides within a second of a show.
@@ -689,6 +723,8 @@ mod tests {
     fn old_preferences_keep_language_and_default_to_no_copy() {
         let old: Preferences = serde_json::from_str(r#"{"lang":"uk","auto_paste":false}"#).unwrap();
         assert_eq!(old.lang, "uk");
+        assert_eq!(old.hotkey, keys::default_key());
+        assert_eq!(old.interface, "ru");
         assert!(old.show_tray && !old.onboarded && !old.copy_after);
         let fresh = Preferences::default();
         assert!(!fresh.copy_after);

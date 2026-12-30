@@ -1,6 +1,6 @@
 [package]
 name = "sona"
-version = "0.2.1"
+version = "0.3.0"
 description = "Local voice typing and transcription"
 authors = ["Sona"]
 edition = "2024"
@@ -37,6 +37,9 @@ windows-sys = {version = "0.61", features= ["Win32_UI_WindowsAndMessaging", "Win
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = {version = "3", features = ["image-data"] }
+ashpd = {version = "0.14.3",features=["global_shortcuts"]}
+futures-util = "0.3"
+tokio = { version = "1", features = ["macros","sync"] }
 x11rb = {version="0.13",features= ["xtest"] }
 
 [features]

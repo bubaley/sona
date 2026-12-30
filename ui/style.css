@@ -177,3 +177,23 @@ body.library-mode .library{min-height:0}
   main:has(.banner:not([hidden])) .deck{height:197px}
   main:has(.banner:not([hidden])) .art{display:none}
 }
+body:not(.setup) header>.uiLanguage{display:none}
+.step>.keyActions,.keyActions{flex:none;display:flex;align-items:center;gap:7px}
+.keyActions button{height:34px;padding:0 7px;border-radius:8px;color:#babac2}
+.keyActions .editKey{background:#ffffff09;border:1px solid #ffffff14}
+.keyActions button:hover,.keyActions .editing{color:white;background:#ffffff16}
+.keyActions .editing{border-color:#ccc}
+.keyActions i{width:14px;height:14px}
+.keyActions kbd span{border:none;min-width:0;padding:0 2px;font-size:12px}
+.keyActions .editing kbd{padding:0 4px}
+#appPrefs section{margin-top:14px;padding-top:14px}
+@media(max-height:700px){
+  #welcome{padding-bottom:18px}
+  .step{min-height:68px;padding:9px 0}
+  .steps{margin:18px 0}
+}
+@media(max-height:575px){
+  .step{min-height:57px;padding:6px 0}
+  .welcome-inner h1{font-size:23px}
+  .steps{margin:10px 0}
+}

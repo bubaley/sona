@@ -8,12 +8,12 @@ let peak=0, amplitude=0;
 icons(document);
 function notify(msg) {
   if($('#prefs').open && msg){
-    $('#prefsError').textContent=String(msg);
+    $('#prefsError').textContent=t(String(msg));
     $('#prefsError').hidden=false;
     return;
   }
   clearTimeout(toastTimeout);
-  $('#toast').textContent=String(msg);
+  $('#toast').textContent=t(String(msg));
   $('#toast').hidden=!msg;
   toastTimeout=setTimeout(()=>$('#toast').hidden=true,4200);
 }
@@ -29,31 +29,100 @@ function permissions(){
   $('#grant').hidden=!mac;
   $('#grantMic').hidden=!needMic;
   $('#accessHint').hidden=!mac||(!needPaste&&!needMic);
-  $('#accessHint span').textContent=needMic?'Для диктовки нужен доступ к микрофону':'Для автовставки нужен универсальный доступ';
-  $('#accessHint button').textContent=needMic&&mic==='ask'?'Разрешить':'Открыть настройки';
+  $('#accessHint span').textContent=needMic?t('Для диктовки нужен доступ к микрофону'):t('Для автовставки нужен универсальный доступ');
+  $('#accessHint button').textContent=needMic&&mic==='ask'?t('Разрешить'):t('Открыть настройки');
   $('#permissionText').textContent=mac
-    ?'Включите Sona в разделе «Конфиденциальность и безопасность → Универсальный доступ».'
-    :'В Wayland назначьте сочетанию команду sona --toggle в настройках системы. Текст доступен в истории.';
+    ?t('Включите Sona в разделе «Конфиденциальность и безопасность → Универсальный доступ».')
+    :t('В Wayland вставьте текст вручную из истории или включите копирование ниже.');
   $('#micStep').hidden=$('#pasteStep').hidden=!mac;
-  $('#allowMic').textContent=mic==='denied'?'Настройки':'Разрешить';
+  $('#allowMic').textContent=mic==='denied'?t('Настройки'):t('Разрешить');
   $('#allowMic').hidden=!needMic;
   $('#allowPaste').hidden=!needPaste;
   $('#micDone').hidden=needMic;
   $('#pasteDone').hidden=needPaste;
   const ready=phase==='idle';
   $('#continue').disabled=!ready;
-  $('#continue').textContent=ready?(needMic||mac&&needPaste?'Настроить позже':'Начать работу'):'Подготовка…';
-  $('#skipNote').textContent=mac?'Разрешения можно выдать позже в настройках.':'Доступ к микрофону понадобится при первой диктовке.';
+  $('#continue').textContent=ready?(needMic||mac&&needPaste?t('Настроить позже'):t('Начать работу')):t('Подготовка…');
+  $('#skipNote').textContent=mac?t('Разрешения можно выдать позже в настройках.'):t('Доступ к микрофону понадобится при первой диктовке.');
+}
+let defaultKey,wayland,keyLabel,editing,lastStatus;
+function drawKeys(){
+  const mac=system==='macos';
+  const labels=mac?{Ctrl:'⌃',Alt:'⌥',Shift:'⇧',Super:'⌘'}:{Super:system==='windows'?'Win':'Super'};
+  const keys=wayland&&keyLabel?[keyLabel]:preferences.hotkey.split('+');
+  for(const el of document.querySelectorAll('kbd')){
+    el.replaceChildren();
+    if(editing&&editing.contains(el)){el.textContent=t('Нажмите клавиши…');continue;}
+    for(const key of keys){
+      const span=document.createElement('span');
+      span.textContent=labels[key]||(key==='Space'?t('Пробел'):key.replace(/^(Key|Digit)/,''));
+      el.append(span);
+    }
+  }
+  const help=editing?t('Модификатор и буква, цифра, пробел или F1–F12. Esc для отмены.'):
+    wayland&&!shortcut?t('В Wayland разрешите сочетание в системном диалоге. Если он недоступен, назначьте команду sona --toggle в настройках клавиатуры.'):
+    !shortcut?t('Сочетание занято или недоступно. Выберите другое.'):'';
+  $('#setupHelp').textContent=help||t('Нажмите, чтобы изменить');
+  $('#keysHelp').textContent=help||t('Нажмите один раз для начала и ещё раз для остановки. Или удерживайте, пока говорите, и отпустите для вставки.');
+  $('#record kbd').hidden=!shortcut||!['idle','recording'].includes(phase);
+  for(const el of document.querySelectorAll('.resetKey'))el.hidden=wayland||preferences.hotkey===defaultKey||!!editing;
+  for(const el of document.querySelectorAll('.editKey'))el.classList.toggle('editing',el===editing);
+}
+function cancelEdit(){
+  if(!editing)return;
+  editing=null;
+  act('edit_shortcut',{editing:false});
+  drawKeys();
+}
+function bindKeys(){
+  for(const el of document.querySelectorAll('.resetKey'))el.onclick=()=>save({hotkey:defaultKey});
+  for(const el of document.querySelectorAll('.editKey'))el.onclick=()=>{
+    if(editing)return cancelEdit();
+    $('#prefsError').hidden=true;
+    act('edit_shortcut',{editing:true});
+    if(!wayland){el.focus();editing=el;drawKeys();}
+  };
+  window.addEventListener('keydown',e=>{
+    if(!editing)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    if(e.code==='Escape')return cancelEdit();
+    if(e.repeat||!(/^(Key[A-Z]|Digit[0-9]|Space|F([1-9]|1[0-2]))$/).test(e.code))return;
+    const mods=[e.ctrlKey&&'Ctrl',e.altKey&&'Alt',e.shiftKey&&'Shift',e.metaKey&&'Super'].filter(Boolean);
+    if(!mods.length)return;
+    cancelEdit();
+    save({hotkey:[...mods,e.code].join('+')});
+  },true);
+  window.addEventListener('blur',cancelEdit);
+  document.addEventListener('pointerdown',e=>{if(editing&&!editing.contains(e.target))cancelEdit()},true);
+  $('#prefs').addEventListener('close',cancelEdit);
+}
+function localize(){
+  const lang=preferences.interface;
+  setLocale(lang);
+  for(const el of document.querySelectorAll('.interface')){
+    el.value=lang;
+    el.previousElementSibling.textContent=names[lang];
+  }
+  if($('#autostart').disabled)$('#loginHelp').textContent=t('Настройки автозапуска недоступны.');
+  if(system==='macos'){
+    $('#trayLabel').textContent=t('Показывать значок в строке меню');
+    $('#backgroundHelp').textContent=t('После закрытия окна Sona исчезает из Dock. Диктовка работает даже без значка. Вернуться можно через Spotlight или Finder.');
+  }
+  if(lastStatus){
+    render({...lastStatus,message:lastStatus.phase==='idle'?'':lastStatus.message});
+    historyView();
+  }
 }
 function settings(){
+  drawKeys();
   $('#lang').value=preferences.lang;
   $('#language').textContent=names[preferences.lang];
   $('#keepCopy').checked=preferences.copy_after;
   $('#tray').checked=preferences.show_tray;
   $('#copyHelp').textContent=preferences.copy_after
-    ?'После каждой диктовки текст останется в буфере обмена. Импорт файлов его не меняет.'
-    :system==='windows'?'Sona отправит текст без копирования. Скопировать его можно из истории.':
-      'После вставки Sona вернёт прежнее содержимое буфера. Текст всегда можно скопировать из истории.';
+    ?t('После каждой диктовки текст останется в буфере обмена. Импорт файлов его не меняет.')
+    :wayland?t('Текст доступен в истории.'):system==='windows'?t('Sona отправит текст без копирования. Скопировать его можно из истории.'):
+      t('После вставки Sona вернёт прежнее содержимое буфера. Текст всегда можно скопировать из истории.');
   $('#welcome').hidden=preferences.onboarded;
   document.body.classList.toggle('setup',!preferences.onboarded);
   permissions();
@@ -62,8 +131,14 @@ let pending=Promise.resolve();
 function save(change) {
   pending=pending.then(async()=>{
     const next={...preferences,...change};
-    try{await invoke('save_settings',{settings:next});preferences=next;}
-    catch(e){notify('Не удалось сохранить настройки · '+e)}
+    const localeChanged=preferences.interface!==next.interface;
+    try{
+      await invoke('save_settings',{settings:next});
+      preferences=next;
+      $('#prefsError').hidden=true;
+      if(localeChanged)localize();
+    }
+    catch(e){notify(t('Не удалось сохранить настройки · ')+t(String(e)))}
     settings();
   });
   return pending;
@@ -88,9 +163,9 @@ async function request(microphone) {
 }
 function updateButtons(){
   $('#upgrade').hidden=!available||installing;
-  $('#upgrade span').textContent='Доступна Sona '+available;
+  $('#upgrade span').textContent=t('Доступна Sona ')+available;
   $('#checkUpdate').disabled=installing||checking||!!available&&phase!=='idle';
-  $('#checkUpdate').textContent=installing?'Устанавливаю…':checking?'Проверяю…':available?'Установить '+available:'Проверить обновления';
+  $('#checkUpdate').textContent=installing?t('Устанавливаю…'):checking?t('Проверяю…'):available?t('Установить ')+available:t('Проверить обновления');
 }
 async function checkUpdates(manual=false){
   if(checking||installing)return;
@@ -98,20 +173,20 @@ async function checkUpdates(manual=false){
   updateButtons();
   try{
     available=await invoke('check_update');
-    $('#updateInfo').textContent=available?'После установки Sona перезапустится.':'Установлена последняя версия.';
+    $('#updateInfo').textContent=available?t('После установки Sona перезапустится.'):t('Установлена последняя версия.');
   }catch{
-    if(manual)$('#updateInfo').textContent='Не удалось проверить обновления. Попробуйте позже.';
+    if(manual)$('#updateInfo').textContent=t('Не удалось проверить обновления. Попробуйте позже.');
   }finally{checking=false;updateButtons();}
 }
 async function install(){
   if(!available)return checkUpdates(true);
   if(phase!=='idle'||installing)return;
   installing=true;updateButtons();
-  $('#updateInfo').textContent='Скачиваю обновление…';
+  $('#updateInfo').textContent=t('Скачиваю обновление…');
   try{await invoke('install_update',{version:available})}
   catch{
     installing=false;available=null;updateButtons();
-    $('#updateInfo').textContent='Установка не удалась. Проверьте обновления ещё раз.';
+    $('#updateInfo').textContent=t('Установка не удалась. Проверьте обновления ещё раз.');
   }
 }
 function bindSettings(initial){
@@ -119,17 +194,14 @@ function bindSettings(initial){
   $('#about').textContent='Sona '+initial.version;
   $('#autostart').checked=initial.autostart===true;
   $('#autostart').disabled=initial.autostart==null;
-  if(initial.autostart==null)$('#loginHelp').textContent='Настройки автозапуска недоступны.';
   $('#tray').disabled=!initial.tray;
-  if(system==='macos'){
-    $('#trayLabel').textContent='Показывать значок в строке меню';
-    $('#backgroundHelp').textContent='После закрытия окна Sona исчезает из Dock. Диктовка работает даже без значка. Вернуться можно через Spotlight или Finder.';
-  }
+  for(const el of document.querySelectorAll('.interface'))el.onchange=e=>save({interface:e.target.value});
+  bindKeys();
   $('#autostart').onchange=async e=>{
     const el=e.target, wanted=el.checked;
     el.disabled=true;
     try{el.checked=await invoke('autostart',{enabled:wanted})}
-    catch(err){el.checked=!wanted;notify('Не удалось изменить автозапуск · '+err)}
+    catch(err){el.checked=!wanted;notify(t('Не удалось изменить автозапуск · ')+err)}
     finally{el.disabled=false}
   };
   $('#tray').onchange=e=>save({show_tray:e.target.checked});
@@ -153,6 +225,10 @@ function bindSettings(initial){
   setInterval(()=>checkUpdates(),6*60*60*1000);
 }
 function render(s) {
+  lastStatus=s;
+  const canEdit=['idle','loading','init','failed'].includes(s.phase);
+  if(!canEdit)cancelEdit();
+  for(const el of document.querySelectorAll('.keyActions button'))el.disabled=!canEdit;
   const prev=phase;
   phase=s.phase;
   const idle=phase==='idle', recording=phase==='recording', failed=phase==='failed', loading=['init','loading'].includes(phase);
@@ -169,8 +245,8 @@ function render(s) {
     $('#subtitle').textContent='';
   }
   const texts={
-    init:'Подготовка',loading:'Загрузка модели',failed:'Повторить загрузку',idle:'Начать запись',
-    updating:'Обновление',starting:'Отменить',recording:'Остановить',finishing:'Завершаю',processing:'Распознаю',importing:'Распознаю'
+    init:t('Подготовка'),loading:t('Загрузка модели'),failed:t('Повторить загрузку'),idle:t('Начать запись'),
+    updating:t('Обновление'),starting:t('Отменить'),recording:t('Остановить'),finishing:t('Завершаю'),processing:t('Распознаю'),importing:t('Распознаю')
   };
   $('#record').disabled=!(idle||failed||recording||phase==='starting');
   $('#record span').textContent=texts[phase];
@@ -181,17 +257,17 @@ function render(s) {
   const percent=s.progress||0;
   $('.progress').hidden=!(loading||phase==='importing'||phase==='processing');
   $('.progress div').style.width=percent+'%';
-  const note=loading?(percent===100?'Запускаю TinyASR…':'Скачиваю TinyASR · 36 МБ · '+percent+'%'):
-    failed?'Не удалось загрузить модель. Проверьте подключение и повторите попытку.':
-    phase==='importing'?'Обрабатываю аудио'+(percent?' · '+percent+'%':'…'):
-    phase==='starting'?'Подключаю микрофон…':'';
+  const note=loading?(percent===100?t('Запускаю TinyASR…'):t('Скачиваю TinyASR · 36 МБ · ')+percent+'%'):
+    failed?t('Не удалось загрузить модель. Проверьте подключение и повторите попытку.'):
+    phase==='importing'?t('Обрабатываю аудио')+(percent?' · '+percent+'%':'…'):
+    phase==='starting'?t('Подключаю микрофон…'):'';
   $('#activity').hidden=!note;$('#activity').textContent=note;
-  $('#modelState').textContent=loading?'Загрузка · '+percent+'%':failed?'Нет связи':'На устройстве';
-  $('#modelDetails').textContent=failed?s.message:'Распознавание на устройстве. После загрузки модели интернет не нужен.';
+  $('#modelState').textContent=loading?t('Загрузка · ')+percent+'%':failed?t('Нет связи'):t('На устройстве');
+  $('#modelDetails').textContent=failed?t(s.message):t('Распознавание на устройстве. После загрузки модели интернет не нужен.');
   $('#modelDone').hidden=loading||failed;
   $('#loadTrack').hidden=!loading;
   $('#loadTrack div').style.width=percent+'%';
-  $('#downloadInfo').textContent=failed?'Не удалось скачать модель. Проверьте сеть.':loading?note:'Готова к работе без интернета';
+  $('#downloadInfo').textContent=failed?t('Не удалось скачать модель. Проверьте сеть.'):loading?note:t('Готова к работе без интернета');
   $('#retryModel').hidden=!failed;
   $('#allowMic').disabled=$('#allowPaste').disabled=!idle;
   permissions();
@@ -216,7 +292,7 @@ function player(article,item) {
   let audio;
   function paint(on){
     icon(btn.firstElementChild,on?'pause':'play');
-    btn.title=on?'Пауза':'Прослушать';
+    btn.title=on?t('Пауза'):t('Прослушать');
     btn.setAttribute('aria-label',btn.title);
   }
   function update(){
@@ -235,7 +311,7 @@ function player(article,item) {
       audio.onpause=()=>paint(false);
       audio.onended=()=>{slider.value=0;update();paint(false);};
     }
-    try{await audio.play();}catch(e){if(e.name!=='AbortError')notify('Не удалось воспроизвести запись');}
+    try{await audio.play();}catch(e){if(e.name!=='AbortError')notify(t('Не удалось воспроизвести запись'));}
   }
   btn.onclick=play;
   slider.oninput=update;
@@ -259,22 +335,22 @@ function historyView(){
     const article=$('#entry').content.firstElementChild.cloneNode(true);
     const q=s=>article.querySelector(s), id=entry.id, date=new Date(entry.created);
     icons(article);icon(q('.source'),entry.filename?'audio':'mic');
-    q('.name').textContent=entry.filename||'Диктовка';
-    q('.name').title=entry.filename||'Диктовка';
-    q('time').textContent=(today===date.toDateString()?'Сегодня':date.toLocaleDateString('ru-RU',{day:'numeric', month:'short',year:date.getFullYear()===new Date().getFullYear()?undefined:'numeric'}))
-      +', '+date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+    q('.name').textContent=entry.filename||t('Диктовка');
+    q('.name').title=entry.filename||t('Диктовка');
+    q('time').textContent=(today===date.toDateString()?t('Сегодня'):date.toLocaleDateString(preferences.interface,{day:'numeric', month:'short',year:date.getFullYear()===new Date().getFullYear()?undefined:'numeric'}))
+      +', '+date.toLocaleTimeString(preferences.interface,{hour:'2-digit',minute:'2-digit'});
     q('.length').textContent=time(entry.seconds)+' · '+entry.lang.toUpperCase();
-    q('.text').textContent=entry.text||entry.error;
+    q('.text').textContent=entry.text||t(entry.error);
     q('.text').classList.add('collapsed');
     q('.copy').disabled=!entry.text;
     q('.copy').onclick=async()=>{
       try{await invoke('copy_text',{id})}catch(e){notify(e);return}
-      icon(q('.copy i'),'check');notify('Текст скопирован');
+      icon(q('.copy i'),'check');notify(t('Текст скопирован'));
       setTimeout(()=>icon(q('.copy i'),'copy'),1800);
     };
     q('.retry').onclick=()=>act('retry',{id});
     q('.remove').onclick=()=>{selectedId=id;$('#confirm').showModal();};
-    q('.more').onclick=()=>{q('.more').textContent=q('.text').classList.toggle('collapsed')?'Показать полностью':'Свернуть';};
+    q('.more').onclick=()=>{q('.more').textContent=q('.text').classList.toggle('collapsed')?t('Показать полностью'):t('Свернуть');};
     player(article,entry);
     list.append(article);
   }
@@ -334,13 +410,9 @@ async function start(){
   const initial=await invoke('snapshot');
   ({settings:preferences,platform:system,access:hasAccess,mic,shortcut,dir:directory}=initial);
   document.body.classList.toggle('mac',system==='macos');
-  const keys=system==='macos'?['⌥','⇧','Пробел']:['Alt','Shift','Space'];
-  for(const el of document.querySelectorAll('kbd'))for(const k of keys){
-    const tag=document.createElement('span');tag.textContent=k;el.append(tag);
-  }
-  if(!shortcut)$('#keysHelp').textContent='Сочетание занято или недоступно. Освободите его и перезапустите Sona. Пока работает кнопка записи.';
+  ({defaultKey,wayland,keyLabel}=initial);
   $('#directory').textContent=directory;
-  settings();render(initial.status);bindSettings(initial);animate();
+  bindSettings(initial);localize();settings();render(initial.status);animate();
   document.body.classList.remove('boot');
   for(const btn of document.querySelectorAll('.dismiss'))btn.onclick=()=>btn.closest('dialog').close();
   for(const dialog of document.querySelectorAll('dialog'))dialog.onclick=e=>{
@@ -365,13 +437,15 @@ async function start(){
     listen('status',e=>render(e.payload)),
     listen('meter',e=>meter(e.payload)),
     listen('history-changed',()=>load(true)),
-    listen('update-progress',e=>$('#updateInfo').textContent='Скачиваю обновление · '+e.payload+'%'),
+    listen('update-progress',e=>$('#updateInfo').textContent=t('Скачиваю обновление · ')+e.payload+'%'),
+    listen('shortcut-status',e=>{[shortcut,keyLabel]=e.payload;drawKeys();}),
     listen('notice',e=>notify(e.payload)),
     listen('dragging',e=>$('#drop').hidden=!e.payload)
   ]);
-  render((await invoke('snapshot')).status);
-  if(!shortcut) notify('Сочетание клавиш недоступно. Проверьте настройки.');
+  const latest=await invoke('snapshot');
+  ({shortcut,keyLabel}=latest);drawKeys();render(latest.status);
+  if(!shortcut&&!wayland) notify(t('Сочетание клавиш недоступно. Проверьте настройки.'));
   await load();
   await invoke('mounted');
 }
-start().catch(e=>notify('Ошибка запуска · '+e));
+start().catch(e=>notify(t('Ошибка запуска · ')+e));
