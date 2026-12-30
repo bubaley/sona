@@ -1,5 +1,7 @@
 /* exported icons, icon */
 const paths = {
+  power:'<path d="M12 3v9m-5.8-6a9 9 0 1 0 11.6 0"/>',
+  tray:'<rect x="2" y="4" width="20" height="16" rx="4"/><path d="M2 10h20M6 7h1m3 0h1"/>',
   minimize:'<path d="M5 12h14"/>',
   maximize:'<path d="M5 11V5h6m2 14h6v-6M5 5l14 14"/>',
   restore:'<path d="M11 5v6H5m14 2h-6v6M4 4l7 7m2 2 7 7"/>',

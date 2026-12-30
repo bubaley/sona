@@ -414,7 +414,8 @@ fn save_settings(app: AppHandle, state: State<Shared>, settings: Preferences) ->
     if let Some(icon) = &tray {
         icon.set_visible(settings.show_tray).map_err(message)?;
     }
-    let remap = prefs.hotkey != settings.hotkey;
+    let remap = prefs.hotkey != settings.hotkey
+        || (state.keys.editing.load(Ordering::Relaxed) && !state.shortcut.load(Ordering::Relaxed));
     if remap && let Err(err) = keys::replace(&app, &settings.hotkey, Some(&prefs.hotkey)) {
         if let Some(icon) = tray {
             let _ = icon.set_visible(prefs.show_tray);

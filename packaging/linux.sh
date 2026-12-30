@@ -9,7 +9,7 @@ install -m 644 128x128.png "$pkg/usr/share/icons/hicolor/128x128/apps/sona.png"
 install -m 644 TinyASR.txt THIRD-PARTY-NOTICES.txt "$pkg/usr/share/doc/sona/"
 cat > "$pkg/DEBIAN/control" <<'CONTROL'
 Package: sona
-Version: 0.3.1
+Version: 0.3.2
 Architecture: amd64
 Maintainer: Sona
 Priority: optional
@@ -31,6 +31,6 @@ Terminal=false
 Categories=AudioVideo;Audio;Utility;
 StartupWMClass=sona
 DESKTOP
-dpkg-deb --root-owner-group -Zxz -z4 --build "$pkg" /out/Sona-0.3.1-linux-amd64.deb
-dpkg-deb -I /out/Sona-0.3.1-linux-amd64.deb
-dpkg-deb -c /out/Sona-0.3.1-linux-amd64.deb | grep -E 'bin/sona|desktop|png'
+dpkg-deb --root-owner-group -Zxz -z4 --build "$pkg" /out/Sona-0.3.2-linux-amd64.deb
+dpkg-deb -I /out/Sona-0.3.2-linux-amd64.deb
+dpkg-deb -c /out/Sona-0.3.2-linux-amd64.deb | grep -E 'bin/sona|desktop|png'

@@ -40,6 +40,8 @@ fn parse(value: &str) -> Response<Shortcut> {
 fn event(app: &AppHandle, pressed: bool) {
     let state = app.state::<Shared>();
     if pressed && state.keys.editing.load(Ordering::Relaxed) {
+        // The global binding consumes this combination before the webview sees it.
+        let _ = app.emit_to("main", "shortcut-preview", ());
         return;
     }
     let epoch = state

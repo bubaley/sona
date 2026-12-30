@@ -33,9 +33,9 @@ try {
       window:{getCurrentWindow:()=>native},
       core:{invoke:async(cmd,args)=>{
         calls.push(cmd);
-        if(cmd==='snapshot')return {version:'0.3.1',defaultKey,tray:true,autostart:false,mic:'granted',settings,status,platform:linux?'linux':'macos',dir:'/tmp/audio',shortcut:true,access:linux};
+        if(cmd==='snapshot')return {version:'0.3.2',defaultKey,tray:true,autostart:false,mic:'granted',settings,status,platform:linux?'linux':'macos',dir:'/tmp/audio',shortcut:true,access:linux};
         if(cmd==='entries')return entries;
-        if(cmd==='permissions')return {access:false,mic:'granted'};
+        if(cmd==='permissions')return window.testPermissions||{access:linux,mic:'granted'};
         if(cmd==='save_settings'&&args.settings.hotkey==='Alt+KeyX')throw 'Сочетание занято или недоступно. Выберите другое.';
         if(cmd==='save_settings')Object.assign(settings,args.settings);
         if(cmd==='autostart')return args.enabled;
@@ -67,14 +67,18 @@ try {
   await expectText('#welcome h1','Set up dictation');
   await page.click('#welcome .editKey');
   await page.keyboard.press('Control+Shift+d');
+  await page.click('#saveKey');
   assert.equal(await page.evaluate(()=>saved.hotkey),'Ctrl+Shift+KeyD');
   await page.click('#welcome .editKey');
   await page.keyboard.press('Alt+x');
+  await page.click('#saveKey');
+  await expectText('#keyHint','Shortcut unavailable or in use. Try another one.');
   assert.equal(await page.evaluate(()=>saved.hotkey),'Ctrl+Shift+KeyD');
-  await page.click('#welcome .resetKey');
+  await page.click('#defaultKey');
+  await page.click('#saveKey');
   assert.equal(await page.evaluate(()=>saved.hotkey),'Alt+Shift+Space');
   await page.selectOption('header .interface','ru');
-  await expectText('#version','0.3.1');
+  await expectText('#version','0.3.2');
   await page.evaluate(()=>fire('status',{phase:'loading',progress:45}));
   assert.ok(await page.isDisabled('#continue'));
   await page.evaluate(()=>fire('status',{phase:'failed',message:'Нет сети'}));
@@ -106,7 +110,49 @@ try {
   await page.click('.remove');await page.click('#delete');
   await page.waitForSelector('#reset');await page.click('#reset');
   await page.click('#settings');
+  const permissions=async (access,mic)=>{
+    await page.evaluate(state=>{
+      window.testPermissions=state;
+      window.dispatchEvent(new Event('focus'));
+    },{access,mic});
+  };
+  const equalButtons=async()=>{
+    const paste=await page.locator('#grant').boundingBox();
+    const mic=await page.locator('#grantMic').boundingBox();
+    assert.equal(paste.height,36);
+    assert.equal(paste.height,mic.height);
+    assert.equal(paste.width,mic.width);
+    assert.equal(paste.y,mic.y);
+    assert.ok(paste.x+paste.width<mic.x);
+    assert.ok(await page.locator('.permissionActions button').evaluateAll(nodes=>nodes.every(el=>el.scrollWidth<=el.clientWidth)));
+  };
+  await permissions(false,'denied');
+  await equalButtons();
   await shot('settings');
+  await page.click('#dictationPrefs .editKey');
+  await page.keyboard.down('Alt');
+  assert.equal(await page.getAttribute('[data-mod=Alt]','aria-pressed'),'true');
+  await page.keyboard.up('Alt');
+  await page.click('[data-mod=Shift]');
+  await page.selectOption('#primaryKey','KeyM');
+  await page.waitForTimeout(230);
+  await shot('editor');
+  await page.click('#saveKey');
+  assert.equal(await page.evaluate(()=>saved.hotkey),'Alt+Shift+KeyM');
+  await page.click('#dictationPrefs .editKey');
+  await page.keyboard.press('Control+ArrowLeft');
+  assert.ok(await page.isEnabled('#saveKey'));
+  await page.evaluate(()=>fire('shortcut-preview'));
+  assert.ok(await page.isDisabled('#saveKey'));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#keyEditor',{state:'hidden',timeout:1500});
+  assert.ok(await page.isVisible('#prefs'));
+  await permissions(true,'denied');
+  assert.ok(await page.isHidden('#grant')&&await page.isVisible('#grantMic'));
+  await permissions(true,'granted');
+  assert.ok(await page.isHidden('.permissionActions'));
+  await permissions(false,'granted');
+  assert.ok(await page.isVisible('#grant')&&await page.isHidden('#grantMic'));
   assert.ok(await page.isVisible('#permission'));
   assert.ok(!await page.isChecked('#keepCopy'));
   await page.click('#keepCopy');
@@ -116,6 +162,11 @@ try {
   await expectText('#prefs h2','Settings');
   await expectText('#record span','Start recording');
   assert.equal(await page.evaluate(()=>saved.lang),'ru');
+  await permissions(false,'ask');
+  await page.click('#dictationTab');
+  await equalButtons();
+  await page.click('#appTab');
+  await permissions(false,'granted');
   await page.selectOption('#appPrefs .interface','ru');
   await page.click('#tray');await page.click('#autostart');
   assert.ok(await page.isChecked('#autostart'));
@@ -164,6 +215,7 @@ try {
   assert.equal(await page.evaluate(()=>saved.hotkey),'Ctrl+Alt+Space');
   await page.click('#dictationPrefs .editKey');
   await page.keyboard.press('Control+Shift+d');
+  await page.click('#saveKey');
   assert.equal(await page.evaluate(()=>saved.hotkey),'Ctrl+Shift+KeyD');
   await page.keyboard.press('Escape');
   await page.evaluate(()=>seed());

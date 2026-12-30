@@ -26,7 +26,9 @@ let mic, available, checking=false, installing=false;
 function permissions(){
   const mac=system==='macos', needMic=mac&&mic!=='granted', needPaste=!hasAccess;
   $('#permission').hidden=!needPaste;
-  $('#grant').hidden=!mac;
+  $('#pasteHelp').hidden=needPaste;
+  $('.permissionActions').hidden=!mac||(!needPaste&&!needMic);
+  $('#grant').hidden=!mac||!needPaste;
   $('#grantMic').hidden=!needMic;
   $('#accessHint').hidden=!mac||(!needPaste&&!needMic);
   $('#accessHint span').textContent=needMic?t('Для диктовки нужен доступ к микрофону'):t('Для автовставки нужен универсальный доступ');
@@ -45,56 +47,116 @@ function permissions(){
   $('#continue').textContent=ready?(needMic||mac&&needPaste?t('Настроить позже'):t('Начать работу')):t('Подготовка…');
   $('#skipNote').textContent=mac?t('Разрешения можно выдать позже в настройках.'):t('Доступ к микрофону понадобится при первой диктовке.');
 }
-let defaultKey,wayland,keyLabel,editing,lastStatus;
-function drawKeys(){
-  const mac=system==='macos';
-  const labels=mac?{Ctrl:'⌃',Alt:'⌥',Shift:'⇧',Super:'⌘'}:{Super:system==='windows'?'Win':'Super'};
-  const keys=wayland&&keyLabel?[keyLabel]:preferences.hotkey.split('+');
-  for(const el of document.querySelectorAll('kbd')){
-    el.replaceChildren();
-    if(editing&&editing.contains(el)){el.textContent=t('Нажмите клавиши…');continue;}
-    for(const key of keys){
-      const span=document.createElement('span');
-      span.textContent=labels[key]||(key==='Space'?t('Пробел'):key.replace(/^(Key|Digit)/,''));
-      el.append(span);
-    }
+let defaultKey,wayland,keyLabel,lastStatus;
+const symbols={Backquote:'`',Minus:'−',Equal:'=',BracketLeft:'[',BracketRight:']',Backslash:'\\',Semicolon:';',Quote:"'",Comma:',',Period:'.',Slash:'/',ArrowLeft:'←',ArrowRight:'→',ArrowDown:'↓',ArrowUp:'↑'};
+function keyName(key){
+  const mods=system==='macos'?{Ctrl:'⌃',Alt:'⌥',Shift:'⇧',Super:'⌘'}:{Super:system==='windows'?'Win':'Super'};
+  return mods[key]||symbols[key]||(key==='Space'?t('Пробел'):key.replace(/^(Key|Digit)/,''));
+}
+function paintKeys(el,keys){
+  el.replaceChildren();
+  for(const key of keys){
+    const span=document.createElement('span');
+    span.textContent=keyName(key);
+    el.append(span);
   }
-  const help=editing?t('Модификатор и буква, цифра, пробел или F1–F12. Esc для отмены.'):
-    wayland&&!shortcut?t('В Wayland разрешите сочетание в системном диалоге. Если он недоступен, назначьте команду sona --toggle в настройках клавиатуры.'):
+}
+function drawKeys(){
+  const keys=wayland&&keyLabel?[keyLabel]:preferences.hotkey.split('+');
+  for(const el of document.querySelectorAll('#record kbd,.keyActions kbd'))paintKeys(el,keys);
+  const help=wayland&&!shortcut?t('В Wayland разрешите сочетание в системном диалоге. Если он недоступен, назначьте команду sona --toggle в настройках клавиатуры.'):
     !shortcut?t('Сочетание занято или недоступно. Выберите другое.'):'';
   $('#setupHelp').textContent=help||t('Нажмите, чтобы изменить');
-  $('#keysHelp').textContent=help||t('Нажмите один раз для начала и ещё раз для остановки. Или удерживайте, пока говорите, и отпустите для вставки.');
+  $('#keysHelp').textContent=help||t('Одно нажатие начинает диктовку, следующее завершает. Можно удерживать клавиши, пока говорите.');
   $('#record kbd').hidden=!shortcut||!['idle','recording'].includes(phase);
-  for(const el of document.querySelectorAll('.resetKey'))el.hidden=wayland||preferences.hotkey===defaultKey||!!editing;
-  for(const el of document.querySelectorAll('.editKey'))el.classList.toggle('editing',el===editing);
 }
 function cancelEdit(){
-  if(!editing)return;
-  editing=null;
-  act('edit_shortcut',{editing:false});
-  drawKeys();
+  if($('#keyEditor').open)$('#keyEditor').close();
 }
 function bindKeys(){
-  for(const el of document.querySelectorAll('.resetKey'))el.onclick=()=>save({hotkey:defaultKey});
-  for(const el of document.querySelectorAll('.editKey'))el.onclick=()=>{
-    if(editing)return cancelEdit();
+  const editor=$('#keyEditor'), select=$('#primaryKey'), hint=$('#keyHint'), submit=$('#saveKey');
+  const buttons=[...editor.querySelectorAll('[data-mod]')];
+  const choices=['Space',...Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ',c=>'Key'+c),
+    ...Array.from('0123456789',c=>'Digit'+c),...Array.from({length:20},(_,i)=>'F'+(i+1)),
+    ...Object.keys(symbols),...Array.from('0123456789',c=>'Numpad'+c)];
+  let mods=[],primary='',busy=false;
+  function preview(message=''){
+    const valid=mods.length>0&&!!primary;
+    paintKeys($('.keyPreview kbd'),[...mods,primary||'…']);
+    select.value=primary;
+    $('#chosen').textContent=primary?keyName(primary):t('Выберите клавишу');
+    for(const btn of buttons)btn.setAttribute('aria-pressed',String(mods.includes(btn.dataset.mod)));
+    const same=[...mods,primary].join('+')===preferences.hotkey&&shortcut;
+    hint.textContent=message||(!mods.length?t('Добавьте хотя бы одну клавишу из верхнего ряда.'):
+      !primary?t('Добавьте букву, цифру, пробел или другую клавишу из списка.'):
+      same?t('Это текущее сочетание.'):t('Нажмите «Сохранить», чтобы применить сочетание.'));
+    submit.disabled=busy||!valid||same;
+  }
+  function preset(value){
+    const keys=value.split('+');
+    primary=keys.pop();
+    mods=keys;
+    preview();
+  }
+  for(const btn of buttons){
+    const mod=btn.dataset.mod;
+    if(system==='macos')btn.textContent=keyName(mod)+' '+({Ctrl:'Ctrl',Alt:'Option',Super:'Cmd',Shift:'Shift'})[mod];
+    else btn.textContent=keyName(mod);
+    btn.onclick=()=>{
+      btn.setAttribute('aria-pressed',String(!mods.includes(mod)));
+      mods=buttons.filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.dataset.mod);
+      preview();
+    };
+  }
+  select.onchange=()=>{primary=select.value;preview();$('.keyPreview').focus()};
+  $('#defaultKey').onclick=()=>preset(defaultKey);
+  for(const el of document.querySelectorAll('.editKey'))el.onclick=async()=>{
     $('#prefsError').hidden=true;
-    act('edit_shortcut',{editing:true});
-    if(!wayland){el.focus();editing=el;drawKeys();}
+    if(wayland){
+      notify(t('Сочетанием управляют системные настройки клавиатуры.'));
+      await act('edit_shortcut',{editing:true});
+      return;
+    }
+    select.replaceChildren(new Option(t('Выберите клавишу'),''),...choices.map(code=>new Option(keyName(code),code)));
+    preset(preferences.hotkey);
+    editor.showModal();
+    $('.keyPreview').focus();
+    try{await invoke('edit_shortcut',{editing:true})}
+    catch(e){editor.close();notify(e)}
   };
+  editor.addEventListener('close',()=>act('edit_shortcut',{editing:false}));
+  window.addEventListener('blur',()=>{if(editor.open)act('edit_shortcut',{editing:false})});
+  window.addEventListener('focus',()=>{if(editor.open)act('edit_shortcut',{editing:true})});
   window.addEventListener('keydown',e=>{
-    if(!editing)return;
-    e.preventDefault();e.stopImmediatePropagation();
-    if(e.code==='Escape')return cancelEdit();
-    if(e.repeat||!(/^(Key[A-Z]|Digit[0-9]|Space|F([1-9]|1[0-2]))$/).test(e.code))return;
-    const mods=[e.ctrlKey&&'Ctrl',e.altKey&&'Alt',e.shiftKey&&'Shift',e.metaKey&&'Super'].filter(Boolean);
-    if(!mods.length)return;
-    cancelEdit();
-    save({hotkey:[...mods,e.code].join('+')});
+    if(!editor.open)return;
+    e.stopImmediatePropagation();
+    if(e.key==='Escape'){e.preventDefault();cancelEdit();return;}
+    if(e.key==='Tab'||e.target===select)return;
+    const held=[e.ctrlKey&&'Ctrl',e.altKey&&'Alt',e.shiftKey&&'Shift',e.metaKey&&'Super'].filter(Boolean);
+    if(!held.length&&e.target.closest('button')&&['Enter','Space'].includes(e.code))return;
+    e.preventDefault();
+    if(e.repeat||busy)return;
+    if(!held.length&&e.key==='Enter'){submit.click();return;}
+    if(held.length)mods=held;
+    if(['Control','Alt','Shift','Meta','AltGraph'].includes(e.key)||/^(Control|Alt|Shift|Meta)(Left|Right)$/.test(e.code)){
+      primary='';preview();return;
+    }
+    const code=e.code||(/^[a-z]$/i.test(e.key)?'Key'+e.key.toUpperCase():e.key===' '?'Space':e.key);
+    if(!choices.includes(code)){
+      primary='';preview(t('Эта клавиша недоступна. Выберите другую из списка.'));return;
+    }
+    primary=code;
+    preview();
   },true);
-  window.addEventListener('blur',cancelEdit);
-  document.addEventListener('pointerdown',e=>{if(editing&&!editing.contains(e.target))cancelEdit()},true);
-  $('#prefs').addEventListener('close',cancelEdit);
+  submit.onclick=async()=>{
+    if(submit.disabled)return;
+    busy=true;submit.disabled=true;
+    const ok=await save({hotkey:[...mods,primary].join('+')});
+    busy=false;
+    if(ok)editor.close();
+    else submit.disabled=false;
+  };
+  return listen('shortcut-preview',()=>{if(editor.open)preset(preferences.hotkey)});
 }
 function bindLinuxHeader(){
   document.body.classList.add('linux');
@@ -124,7 +186,7 @@ function localize(){
   if($('#autostart').disabled)$('#loginHelp').textContent=t('Настройки автозапуска недоступны.');
   if(system==='macos'){
     $('#trayLabel').textContent=t('Показывать значок в строке меню');
-    $('#backgroundHelp').textContent=t('После закрытия окна Sona исчезает из Dock. Диктовка работает даже без значка. Вернуться можно через Spotlight или Finder.');
+    $('#backgroundHelp').textContent=t('Диктовка работает и без значка. Если окно закрыто, откройте Sona через Spotlight или Finder.');
   }
   if(lastStatus){
     render({...lastStatus,message:lastStatus.phase==='idle'?'':lastStatus.message});
@@ -140,7 +202,7 @@ function settings(){
   $('#copyHelp').textContent=preferences.copy_after
     ?t('После каждой диктовки текст останется в буфере обмена. Импорт файлов его не меняет.')
     :wayland?t('Текст доступен в истории.'):system==='windows'?t('Sona отправит текст без копирования. Скопировать его можно из истории.'):
-      t('После вставки Sona вернёт прежнее содержимое буфера. Текст всегда можно скопировать из истории.');
+      t('После вставки Sona восстановит буфер. Копия останется в истории.');
   $('#welcome').hidden=preferences.onboarded;
   document.body.classList.toggle('setup',!preferences.onboarded);
   permissions();
@@ -156,8 +218,12 @@ function save(change) {
       $('#prefsError').hidden=true;
       if(localeChanged)localize();
     }
-    catch(e){notify(t('Не удалось сохранить настройки · ')+t(String(e)))}
-    settings();
+    catch(e){
+      if($('#keyEditor').open)$('#keyHint').textContent=t(String(e));
+      else notify(t('Не удалось сохранить настройки · ')+t(String(e)));
+      settings();return false;
+    }
+    settings();return true;
   });
   return pending;
 }
@@ -214,7 +280,7 @@ function bindSettings(initial){
   $('#autostart').disabled=initial.autostart==null;
   $('#tray').disabled=!initial.tray;
   for(const el of document.querySelectorAll('.interface'))el.onchange=e=>save({interface:e.target.value});
-  bindKeys();
+
   $('#autostart').onchange=async e=>{
     const el=e.target, wanted=el.checked;
     el.disabled=true;
@@ -281,7 +347,7 @@ function render(s) {
     phase==='starting'?t('Подключаю микрофон…'):'';
   $('#activity').hidden=!note;$('#activity').textContent=note;
   $('#modelState').textContent=loading?t('Загрузка · ')+percent+'%':failed?t('Нет связи'):t('На устройстве');
-  $('#modelDetails').textContent=failed?t(s.message):t('Распознавание на устройстве. После загрузки модели интернет не нужен.');
+  $('#modelDetails').textContent=failed?t(s.message):t('Распознавание работает без интернета.');
   $('#modelDone').hidden=loading||failed;
   $('#loadTrack').hidden=!loading;
   $('#loadTrack div').style.width=percent+'%';
@@ -453,6 +519,7 @@ async function start(){
     }
   });
   await Promise.all([
+    bindKeys(),
     listen('status',e=>render(e.payload)),
     listen('meter',e=>meter(e.payload)),
     listen('history-changed',()=>load(true)),

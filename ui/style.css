@@ -44,12 +44,12 @@ canvas{width:100%;height:100%}
 .recording #timer:before{content:"";position:absolute;right:calc(100% + 14px);top:45%;background:white;width:8px;height:8px;border-radius:100%;box-shadow:0 0 14px #ffffff90;animation:pulse 1.8s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
 .controls{position:absolute;bottom:clamp(22px,4.2vh,40px);gap:12px}
-.light,.secondary,#grant{height:46px;font-weight:580;font-size:14px;border-radius:100px;padding:0 21px;letter-spacing:-.15px}
+.light,.secondary{height:46px;font-weight:580;font-size:14px;border-radius:100px;padding:0 21px;letter-spacing:-.15px}
 .light{color:#121214;background:#fafafa;box-shadow:0 1px 4px #0003,inset 0 0 0 1px #fff9}
 .light:hover:not(:disabled){background:#e2e2e5}
 .light i{stroke-width:2px}
-.secondary,#grant{background:#ffffff0b;box-shadow:inset 0 0 0 1px #ffffff20;color:#ededf0}
-.secondary:hover:not(:disabled),#grant:hover{background:#ffffff16}
+.secondary{background:#ffffff0b;box-shadow:inset 0 0 0 1px #ffffff20;color:#ededf0}
+.secondary:hover:not(:disabled){background:#ffffff16}
 kbd{font:500 12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;gap:3px;white-space:nowrap}
 kbd span{display:inline-flex;align-items:center;justify-content:center;min-width:21px;padding:0 5px;height:21px;font-size:11px;line-height:1;letter-spacing:0;border-radius:5px;border:1px solid #ffffff2a;color:#cfcfd6}
 .mac kbd span:not(:last-child){font-size:14px;padding:0 3px}
@@ -116,7 +116,8 @@ dialog p,code{font:400 13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans
 dialog b{font-weight:570}
 code,#modelState{display:block;font-size:12px;color:#dddde1}
 dialog button:not(.icon){height:36px;font-size:13px}
-#grant{margin-top:12px}
+.permissionActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.permissionActions button{padding:0 10px}
 #confirm .row{margin-top:22px;gap:8px;justify-content:flex-end}
 input[type=checkbox]{appearance:none;background:#505056;width:35px;height:21px;margin:0;cursor:pointer;border-radius:20px;position:relative}
 input[type=checkbox]:before{content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;background:white;border-radius:50%;transition:transform .22s}
@@ -158,13 +159,11 @@ body.library-mode .library{min-height:0}
 .banner button{color:#fff;border-radius:9px;background:#ffffff0b;height:28px}
 .banner button:hover{background:#ffffff18}
 .busy .banner{display:none}
-#prefs{width:min(485px,92vw);max-height:calc(100vh - 38px);overflow:auto}
+#prefs{width:min(514px,92vw);max-height:calc(100vh - 38px);overflow:auto}
 .switcher{background:#141416;border-radius:11px;padding:3px;display:flex;margin-top:14px}
 .switcher button{color:var(--muted);height:31px!important;border-radius:8px;flex:1;font-weight:520}
 .switcher button[aria-pressed=true]{background:#36363b;color:white;box-shadow:0 1px 5px #0002}
-#prefs div>section:first-child{border:0;padding:0;margin-top:21px}
-.tray{margin-top:19px}
-#grantMic{margin:12px 0 0 6px}
+#micStep button,#pasteStep button{width:102px}
 #quit{color:#c5c5cd;height:21px}
 #quit:hover{color:white}
 #prefsError{color:#fff;background:#36363b;border-radius:9px;padding:9px 14px;position:sticky;bottom:0}
@@ -181,12 +180,9 @@ body:not(.setup) header>.uiLanguage{display:none}
 .step>.keyActions,.keyActions{flex:none;display:flex;align-items:center;gap:7px}
 .keyActions button{height:34px;padding:0 7px;border-radius:8px;color:#babac2}
 .keyActions .editKey{background:#ffffff09;border:1px solid #ffffff14}
-.keyActions button:hover,.keyActions .editing{color:white;background:#ffffff16}
-.keyActions .editing{border-color:#ccc}
+.keyActions button:hover{color:white;background:#ffffff16}
 .keyActions i{width:14px;height:14px}
 .keyActions kbd span{border:none;min-width:0;padding:0 2px;font-size:12px}
-.keyActions .editing kbd{padding:0 4px}
-#appPrefs section{margin-top:14px;padding-top:14px}
 @media(max-height:700px){
   #welcome{padding-bottom:18px}
   .step{min-height:68px;padding:9px 0}
@@ -208,3 +204,45 @@ body:not(.setup) header>.uiLanguage{display:none}
 #windowControls svg{stroke-width:2.6}
 #windowControls:hover i,#windowControls:focus-within i{opacity:1}
 #windowControls:hover button:not(:hover)::before{background:#a6a6af}
+/* Settings and shortcut recorder */
+#prefs,#keyEditor{background:#19191c;padding:22px;border-radius:22px}
+#prefs h2:focus{outline:none}
+#prefs h2,#keyEditor h2{font-size:21px;letter-spacing:-.55px;font-weight:625}
+#prefs .switcher{margin:16px 0;background:#101012;border:1px solid #ffffff0a}
+#prefs section{margin:0;padding:15px 16px;border:1px solid #ffffff0b;background:#222225;border-radius:15px}
+#prefs section+section{margin-top:9px}
+#prefs b{display:flex;align-items:center;gap:9px;font-weight:560}
+#prefs b i{width:17px;height:17px;color:#ceced3}
+#prefs section p,#directory{font-size:12.5px;line-height:1.45;margin:6px 0 0 26px;color:#aaaab1}
+#prefs .permissionActions .secondary{font-size:12px;gap:6px}
+.permissionActions i{width:15px;height:15px}
+#prefs .editKey{padding:0;gap:10px;height:auto;background:none;border:0}
+#prefs .editKey>span{padding:7px 10px;color:#ededf0;font-weight:500;font-size:12px;background:#ffffff0b;border:1px solid #ffffff12;border-radius:9px}
+#prefs .editKey:hover>span{background:#ffffff1a}
+#prefs kbd span{background:#18181b;padding:0 5px;height:24px;border:1px solid #ffffff16}
+#prefs .shortcutCard .row{flex-wrap:wrap;gap:10px}
+#prefs .tray{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+#prefs .uiLanguage i:first-child{display:none}
+#prefs .uiLanguage{color:#e4e4e8}
+#modelState{color:#c3c3c9}
+#prefs #appPrefs>section:last-child{padding:6px 0 0;border:none;background:none;justify-content:center}
+#prefs #quit{font-size:12px;height:26px}
+#keyEditor{width:min(466px,92vw);box-shadow:0 15px 90px #000b}
+#keyEditor::backdrop{background:#08080a88;backdrop-filter:blur(4px)}
+.keyPreview{display:flex;align-items:center;justify-content:center;min-height:84px;background:#121214;border-radius:15px;border:1px solid #ffffff20;margin:20px 0 14px;outline:none}
+.keyPreview:focus-visible{border-color:#ffffff52}
+.keyPreview kbd{gap:7px}
+#keyEditor kbd span{border-radius:8px;min-width:38px;height:37px;padding:0 11px;font-size:16px;background:#27272c;border:1px solid #ffffff26;box-shadow:0 2px 0 #ffffff17;color:#fff}
+.mac #keyEditor kbd span:not(:last-child){font-size:19px}
+#modifiers{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+#modifiers button,.primaryKey{background:#ffffff09;color:#c5c5ce;border-radius:10px;border:1px solid #ffffff14}
+#modifiers button[aria-pressed=true]{background:#e8e8ec;color:#111114}
+#modifiers button:hover,.primaryKey:hover{border-color:#ffffff5c}
+.primaryKey{position:relative;margin:10px 0 0;padding:12px;font-size:13px;gap:7px}
+.primaryKey i{width:14px;height:14px}
+#chosen{margin-left:auto;color:white;font-weight:540}
+#keyHint{font-size:12px;min-height:36px;margin-top:11px}
+.keyFooter{margin-top:10px;gap:8px}
+#defaultKey{margin-right:auto;font-size:12px;gap:6px;color:#babac2}
+#defaultKey i{width:14px;height:14px}
+#defaultKey:hover{color:white}

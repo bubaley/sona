@@ -66,3 +66,28 @@ echo "hide on close ok"
 sleep 1
 xdotool search --onlyvisible --name '^Sona$'
 echo "reopen ok"
+
+# Navigate from the settings title to Edit, record the chord, then save.
+sleep 1
+xdotool windowactivate "$w"
+xdotool mousemove --window "$w" 854 34 click 1
+sleep .8
+xdotool key --delay 100 Tab Tab Tab Tab Return
+sleep .5
+xdotool key --delay 80 ctrl+shift+m
+sleep .4
+xdotool key Return
+sleep 1
+grep -q 'Ctrl+Shift+KeyM' "$dir/settings.json"
+echo "remap via editor OK"
+kill "$pid"
+wait "$pid" || true
+: > "$dir/status.json"
+./sona --background &
+pid=$!
+for n in $(seq 1 30);do
+  if grep -q '"main":true' "$dir/status.json" && grep -q '"model":true' "$dir/status.json"; then break;fi
+  sleep .5
+done
+grep -q '"shortcut":true' "$dir/status.json"
+echo "registered after restart"

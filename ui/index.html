@@ -43,7 +43,7 @@
       <div class="step" id="pasteStep"><i data-icon="copy"></i><div><b>Автовставка</b><p>Включите Sona в «Универсальном доступе»</p></div>
         <button class="secondary" id="allowPaste">Разрешить</button><i data-icon="check" id="pasteDone" hidden></i>
       </div>
-      <div class="step"><i data-icon="keyboard"></i><div><b>Сочетание клавиш</b><p id="setupHelp"></p></div><div class="keyActions"><button class="resetKey" title="По умолчанию"><i data-icon="retry"></i></button><button class="editKey" title="Изменить сочетание"><kbd></kbd><i data-icon="pencil"></i></button></div></div>
+      <div class="step"><i data-icon="keyboard"></i><div><b>Сочетание клавиш</b><p id="setupHelp"></p></div><div class="keyActions"><button class="editKey" title="Изменить сочетание"><kbd></kbd><i data-icon="pencil"></i></button></div></div>
     </div>
     <button class="light" id="continue" disabled>Подготовка…</button>
     <p id="skipNote">Разрешения можно выдать позже в настройках.</p>
@@ -87,34 +87,58 @@
 <div id="drop" hidden><i data-icon="import"></i><strong>Отпустите файл для распознавания</strong></div>
 <div role="status" id="toast" hidden></div>
 <dialog id="prefs">
-  <div class="row"><h2>Настройки</h2><button class="icon dismiss" title="Закрыть"><i data-icon="close"></i></button></div>
+  <div class="row"><h2 tabindex="-1" autofocus>Настройки</h2><button class="icon dismiss" title="Закрыть"><i data-icon="close"></i></button></div>
   <div class="switcher"><button id="dictationTab" aria-pressed="true">Диктовка</button><button id="appTab" aria-pressed="false">Приложение</button></div>
   <div id="dictationPrefs">
-    <section><div class="row"><b>Сочетание клавиш</b><div class="keyActions"><button class="resetKey" title="По умолчанию"><i data-icon="retry"></i></button><button class="editKey" title="Изменить сочетание"><kbd></kbd><i data-icon="pencil"></i></button></div></div><p id="keysHelp">Нажмите один раз для начала и ещё раз для остановки. Или удерживайте, пока говорите, и отпустите для вставки.</p></section>
-    <section><b>Автовставка</b>
-      <p>После диктовки по сочетанию клавиш Sona отправит текст туда, где сейчас стоит курсор.</p>
-      <div id="permission" hidden><p id="permissionText"></p><button id="grant">Разрешить вставку</button></div>
-      <button class="secondary" id="grantMic" hidden>Разрешить микрофон</button>
+    <section class="shortcutCard">
+      <div class="row"><b><i data-icon="keyboard"></i>Сочетание клавиш</b>
+        <div class="keyActions"><button class="editKey" title="Изменить сочетание"><kbd></kbd><span>Изменить</span></button></div>
+      </div>
+      <p id="keysHelp"></p>
     </section>
-    <section><label class="row"><b>Оставлять текст в буфере обмена</b><input type="checkbox" id="keepCopy"></label>
-      <p id="copyHelp">После вставки Sona вернёт прежнее содержимое буфера. Текст всегда можно скопировать из истории.</p>
+    <section><b><i data-icon="pencil"></i>Вставка текста</b>
+      <p id="pasteHelp">После диктовки по сочетанию клавиш текст появится у курсора.</p>
+      <div id="permission" hidden><p id="permissionText"></p></div>
+      <div class="permissionActions" hidden>
+        <button class="secondary" id="grant" hidden><i data-icon="pencil"></i>Разрешить вставку</button>
+        <button class="secondary" id="grantMic" hidden><i data-icon="mic"></i>Разрешить микрофон</button>
+      </div>
     </section>
-    <section><div class="row"><b>TinyASR · Telegram</b><span id="modelState"></span></div><p id="modelDetails"></p></section>
+    <section><label class="row"><b><i data-icon="copy"></i>Оставлять текст в буфере обмена</b><input type="checkbox" id="keepCopy"></label>
+      <p id="copyHelp"></p>
+    </section>
+    <section><div class="row"><b><i data-icon="chip"></i>TinyASR · Telegram</b><span id="modelState"></span></div><p id="modelDetails"></p></section>
   </div>
   <div id="appPrefs" hidden>
-    <section class="row"><b>Язык интерфейса</b><label class="locale uiLanguage"><i data-icon="globe"></i><span>Русский</span><select class="interface" aria-label="Язык интерфейса"><option value="ru">Русский</option><option value="en">English</option></select><i data-icon="down"></i></label></section>
+    <section class="row"><b><i data-icon="globe"></i>Язык интерфейса</b><label class="locale uiLanguage"><i data-icon="globe"></i><span>Русский</span><select class="interface" aria-label="Язык интерфейса"><option value="ru">Русский</option><option value="en">English</option></select><i data-icon="down"></i></label></section>
     <section>
-      <label class="row"><b>Запускать при входе в систему</b><input type="checkbox" id="autostart"></label>
+      <label class="row"><b><i data-icon="power"></i>Запускать при входе в систему</b><input type="checkbox" id="autostart"></label>
       <p id="loginHelp">Sona запустится в фоне, без окна и записи.</p>
-      <label class="row tray"><b id="trayLabel">Показывать значок в трее</b><input type="checkbox" id="tray"></label>
+      <label class="row tray"><b><i data-icon="tray"></i><span id="trayLabel">Показывать значок в трее</span></b><input type="checkbox" id="tray"></label>
       <p id="backgroundHelp">После закрытия окна диктовка работает по сочетанию клавиш. Чтобы вернуться, откройте Sona снова.</p>
     </section>
-    <section><b>Хранение записей</b><p>Аудио и текст сохраняются до удаления.</p><code id="directory"></code></section>
-    <section><div class="row"><b id="about">Sona</b><button class="secondary" id="checkUpdate">Проверить обновления</button></div>
+    <section><b><i data-icon="lock"></i>Хранение записей</b><p>Аудио и текст сохраняются до удаления.</p><code id="directory"></code></section>
+    <section><div class="row"><b><i data-icon="brand"></i><span id="about">Sona</span></b><button class="secondary" id="checkUpdate">Проверить обновления</button></div>
       <p id="updateInfo" role="status">Обновления проверяются автоматически.</p></section>
     <section class="row"><button id="quit">Завершить Sona</button></section>
   </div>
   <p id="prefsError" role="alert" hidden></p>
+</dialog>
+<dialog id="keyEditor" aria-labelledby="editorTitle">
+  <div class="row"><h2 id="editorTitle">Сочетание клавиш</h2><button class="icon dismiss" title="Закрыть"><i data-icon="close"></i></button></div>
+  <p>Нажмите новое сочетание или выберите клавиши ниже.</p>
+  <div class="keyPreview" tabindex="0" autofocus><kbd aria-live="polite"></kbd></div>
+  <div id="modifiers">
+    <button data-mod="Ctrl">Ctrl</button><button data-mod="Alt">Alt</button>
+    <button data-mod="Shift">Shift</button><button data-mod="Super">Super</button>
+  </div>
+  <label class="row primaryKey"><span>Основная клавиша</span><span id="chosen"></span><i data-icon="down"></i><select id="primaryKey" aria-label="Основная клавиша"></select></label>
+  <p id="keyHint" role="status"></p>
+  <div class="row keyFooter">
+    <button id="defaultKey"><i data-icon="retry"></i>По умолчанию</button>
+    <button class="secondary dismiss">Отмена</button>
+    <button class="light" id="saveKey">Сохранить</button>
+  </div>
 </dialog>
 <dialog id="confirm"><h2>Удалить запись?</h2><p>Аудио и текст будут удалены из Sona. Исходный файл останется на месте.</p>
   <div class="row"><button class="secondary dismiss">Отмена</button><button class="light" id="delete">Удалить</button></div>
