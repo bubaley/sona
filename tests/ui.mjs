@@ -11,7 +11,7 @@ try {
   page.on('pageerror',err=>errors.push(err.message));
   await page.addInitScript(()=>{
     const listeners={};
-    const settings=window.saved={lang:'ru',auto_paste:true,show_tray:true,clipboard:'on_failure',onboarded:false};
+    const settings=window.saved={lang:'ru',copy_after:false,show_tray:true,onboarded:false};
     const status={phase:'idle',progress:0,message:''};
     let entries=[];
     window.fire=(evt,payload)=>listeners[evt]?.({payload});
@@ -19,7 +19,7 @@ try {
     window.__TAURI__={
       core:{invoke:async(cmd,args)=>{
         calls.push(cmd);
-        if(cmd==='snapshot')return {version:'0.2.0',tray:true,autostart:false,mic:'granted',settings,status,platform:'macos',dir:'/tmp/audio',shortcut:true,access:false};
+        if(cmd==='snapshot')return {version:'0.2.1',tray:true,autostart:false,mic:'granted',settings,status,platform:'macos',dir:'/tmp/audio',shortcut:true,access:false};
         if(cmd==='entries')return entries;
         if(cmd==='permissions')return {access:false,mic:'granted'};
         if(cmd==='save_settings')Object.assign(settings,args.settings);
@@ -47,7 +47,7 @@ try {
   await load('index');
   await page.waitForSelector('#continue:enabled',{timeout:3000});
   await shot('welcome');
-  await expectText('#version','0.2.0');
+  await expectText('#version','0.2.1');
   await page.evaluate(()=>fire('status',{phase:'loading',progress:45}));
   assert.ok(await page.isDisabled('#continue'));
   await page.evaluate(()=>fire('status',{phase:'failed',message:'Нет сети'}));
@@ -81,20 +81,22 @@ try {
   await page.click('#settings');
   await shot('settings');
   assert.ok(await page.isVisible('#permission'));
-  await page.selectOption('#clipboard','never');
+  assert.ok(!await page.isChecked('#keepCopy'));
+  await page.click('#keepCopy');
   await page.click('#appTab');
   await page.waitForTimeout(250);await shot('app-settings');
   await page.click('#tray');await page.click('#autostart');
   assert.ok(await page.isChecked('#autostart'));
-  assert.ok(await page.evaluate(()=>!saved.show_tray&&saved.clipboard==='never'));
+  assert.ok(await page.evaluate(()=>!saved.show_tray&&saved.copy_after));
   await page.evaluate(()=>window.newVersion='0.3.0');
   await page.click('#checkUpdate');
   await expectText('#checkUpdate','Установить 0.3.0');
   await page.click('#checkUpdate');
   assert.ok(await page.evaluate(()=>calls.includes('install_update')));
   await page.click('#dictationTab');
-  await page.click('#paste');
-  await page.waitForSelector('#permission',{state:'hidden'});
+  await page.click('#keepCopy');
+  assert.ok(await page.evaluate(()=>!saved.copy_after));
+  assert.ok(await page.isVisible('#permission'));
   await page.keyboard.press('Escape');
   await page.selectOption('#lang','uk');
   await expectText('#language','Українська');
@@ -118,6 +120,8 @@ try {
   await page.waitForTimeout(200);await shot('copy');
   await expectText('#message.copied','Текст скопирован · ⌘V');
   assert.ok(await page.isHidden('#caption'));
+  await page.evaluate(()=>fire('status',{phase:'idle',message:'Вставка отправлена'}));
+  assert.equal(await page.locator('#message.copied').count(),0);
   await page.evaluate(()=>fire('status',{phase:'idle',message:'Слишком короткая запись. Попробуйте ещё раз'}));
   assert.equal(await page.locator('#message.copied').count(),0);
   await page.evaluate(()=>fire('status',{phase:'recording'}));

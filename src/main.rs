@@ -3,7 +3,6 @@
 mod audio;
 mod delivery;
 mod updates;
-use delivery::ClipboardMode;
 use tauri_plugin_autostart::ManagerExt;
 mod gesture;
 mod history;
@@ -37,8 +36,7 @@ use uuid::Uuid;
 #[serde(default)]
 struct Preferences {
     lang: String,
-    auto_paste: bool,
-    clipboard: ClipboardMode,
+    copy_after: bool,
     show_tray: bool,
     onboarded: bool,
 }
@@ -46,8 +44,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             lang: "ru".into(),
-            auto_paste: true,
-            clipboard: ClipboardMode::default(),
+            copy_after: false,
             show_tray: true,
             onboarded: false,
         }
@@ -166,11 +163,7 @@ impl Service {
     }
     fn copy(&self, text: &str) -> Result<()> {
         ensure!(!text.is_empty(), "Нет текста");
-        let mut clip = self.clipboard.lock().unwrap();
-        if clip.is_none() {
-            *clip = Some(arboard::Clipboard::new()?);
-        }
-        clip.as_mut().unwrap().set_text(text.to_owned())?;
+        platform::get(&mut self.clipboard.lock().unwrap())?.set_text(text.to_owned())?;
         Ok(())
     }
     fn stop_recording(&self, app: &AppHandle, status: &mut Status) {
@@ -191,7 +184,7 @@ impl Service {
     }
 
     fn start(self: &Shared, app: &AppHandle, job: Job) -> Response<Option<u64>> {
-        let mic = matches!(job, Job::Dictate(_));
+        let mic = matches!(job, Job::Dictate { .. });
         let (tx, rx) = mpsc::channel();
         let epoch;
         {
@@ -265,10 +258,10 @@ impl Service {
                 prefs.lang.clone(),
                 path.file_name().map(|s| s.to_string_lossy().into_owned()),
             ),
-            Job::Dictate(_) => Entry::new(prefs.lang.clone(), None),
+            Job::Dictate { .. } => Entry::new(prefs.lang.clone(), None),
         };
         let path = item.audio(dir);
-        let mic = matches!(job, Job::Dictate(_));
+        let mic = matches!(job, Job::Dictate { .. });
         let mut live = None;
         if !matches!(job, Job::Retry(_)) {
             let tmp = tempfile::Builder::new()
@@ -277,7 +270,7 @@ impl Service {
                 .into_temp_path();
             let result = match &job {
                 Job::Import(source) => audio::import(source, &tmp),
-                Job::Dictate(_) => {
+                Job::Dictate { .. } => {
                     ensure!(
                         platform::microphone(),
                         "Разрешите Sona доступ к микрофону в настройках системы"
@@ -351,19 +344,15 @@ impl Service {
             }
         }
         item.save(dir)?;
-        if let Job::Dictate(target) = job {
-            let target = target.filter(|_| prefs.auto_paste);
-            return Ok(prefs
-                .clipboard
-                .deliver(&item.text, target, |text| self.copy(text))
-                .into());
+        if let Job::Dictate { shortcut } = job {
+            return Ok(self.deliver(&item.text, shortcut, prefs.copy_after).into());
         }
         Ok("Расшифровка сохранена".into())
     }
 }
 
 enum Job {
-    Dictate(Option<platform::Target>),
+    Dictate { shortcut: bool },
     Import(PathBuf),
     Retry(Uuid),
 }
@@ -458,7 +447,9 @@ fn download(app: AppHandle, state: State<Shared>) {
 }
 #[tauri::command]
 fn toggle(app: AppHandle, state: State<Shared>) -> Response<()> {
-    state.start(&app, Job::Dictate(None)).map(|_| ())
+    state
+        .start(&app, Job::Dictate { shortcut: false })
+        .map(|_| ())
 }
 #[tauri::command]
 fn entries(state: State<Shared>) -> Response<Vec<Entry>> {
@@ -521,10 +512,10 @@ fn reveal(app: &AppHandle) {
     }
 }
 fn shortcut(app: &AppHandle) -> Option<u64> {
-    let service = app.state::<Shared>();
-    let idle = service.status.lock().unwrap().phase == "idle";
-    let target = (idle && service.prefs.lock().unwrap().auto_paste).then(platform::target);
-    match app.state::<Shared>().start(app, Job::Dictate(target)) {
+    match app
+        .state::<Shared>()
+        .start(app, Job::Dictate { shortcut: true })
+    {
         Ok(started) => started,
         Err(err) => {
             reveal(app);
@@ -695,10 +686,18 @@ fn main() {
 mod tests {
     use super::*;
     #[test]
-    fn old_preferences_keep_language_and_paste_choice() {
+    fn old_preferences_keep_language_and_default_to_no_copy() {
         let old: Preferences = serde_json::from_str(r#"{"lang":"uk","auto_paste":false}"#).unwrap();
         assert_eq!(old.lang, "uk");
-        assert!(!old.auto_paste && old.show_tray && !old.onboarded);
-        assert_eq!(old.clipboard, ClipboardMode::OnFailure);
+        assert!(old.show_tray && !old.onboarded && !old.copy_after);
+        let fresh = Preferences::default();
+        assert!(!fresh.copy_after);
+        let saved = Preferences {
+            copy_after: true,
+            ..fresh
+        };
+        let restored: Preferences =
+            serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+        assert!(restored.copy_after);
     }
 }

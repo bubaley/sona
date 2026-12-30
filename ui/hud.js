@@ -15,7 +15,7 @@ function status(s) {
     $('#seconds').textContent='00:00';
     bars.forEach(b=>b.style.height='3px');
   }
-  $('#message').classList.toggle('copied',phase==='idle'&&/^(Текст скопирован|Текст вставлен|Вставлено и скопировано)/.test(s.message));
+  $('#message').classList.toggle('copied',phase==='idle'&&s.message.startsWith('Текст скопирован'));
   $('#message').textContent=phase==='starting'?'Подключаю микрофон…':phase==='idle'?s.message:'Распознаю…';
 }
 function meter([duration,level,caption]){

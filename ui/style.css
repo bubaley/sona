@@ -163,7 +163,6 @@ body.library-mode .library{min-height:0}
 .switcher button{color:var(--muted);height:31px!important;border-radius:8px;flex:1;font-weight:520}
 .switcher button[aria-pressed=true]{background:#36363b;color:white;box-shadow:0 1px 5px #0002}
 #prefs div>section:first-child{border:0;padding:0;margin-top:21px}
-#clipboard{position:static;width:auto;appearance:auto;height:32px;background:#303035;color:white;border:1px solid #ffffff16;border-radius:8px;padding:0 7px;font-size:13px;opacity:1}
 .tray{margin-top:19px}
 #grantMic{margin:12px 0 0 6px}
 #quit{color:#c5c5cd;height:21px}

@@ -1,6 +1,6 @@
 [package]
 name = "sona"
-version = "0.2.0"
+version = "0.2.1"
 description = "Local voice typing and transcription"
 authors = ["Sona"]
 edition = "2024"
@@ -36,6 +36,7 @@ tauri-plugin-autostart = "2"
 windows-sys = {version = "0.61", features= ["Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+arboard = {version = "3", features = ["image-data"] }
 x11rb = {version="0.13",features= ["xtest"] }
 
 [features]

@@ -83,14 +83,14 @@
   <div class="switcher"><button id="dictationTab" aria-pressed="true">Диктовка</button><button id="appTab" aria-pressed="false">Приложение</button></div>
   <div id="dictationPrefs">
     <section><div class="row"><b>Сочетание клавиш</b><kbd></kbd></div><p id="keysHelp">Нажмите один раз для начала и ещё раз для остановки. Или удерживайте, пока говорите, и отпустите для вставки.</p></section>
-    <section><label class="row"><b>Вставлять текст автоматически</b><input type="checkbox" id="paste"></label>
-      <p>При диктовке по сочетанию клавиш Sona вставит текст в исходное приложение.</p>
+    <section><b>Автовставка</b>
+      <p>После диктовки по сочетанию клавиш Sona отправит текст туда, где сейчас стоит курсор.</p>
       <div id="permission" hidden><p id="permissionText"></p><button id="grant">Разрешить вставку</button></div>
       <button class="secondary" id="grantMic" hidden>Разрешить микрофон</button>
     </section>
-    <section><label class="row"><b>Копировать текст</b><select id="clipboard">
-        <option value="always">Всегда</option><option value="on_failure">При неудачной вставке</option><option value="never">Никогда</option>
-      </select></label><p id="copyHelp"></p></section>
+    <section><label class="row"><b>Оставлять текст в буфере обмена</b><input type="checkbox" id="keepCopy"></label>
+      <p id="copyHelp">После вставки Sona вернёт прежнее содержимое буфера. Текст всегда можно скопировать из истории.</p>
+    </section>
     <section><div class="row"><b>TinyASR · Telegram</b><span id="modelState"></span></div><p id="modelDetails"></p></section>
   </div>
   <div id="appPrefs" hidden>

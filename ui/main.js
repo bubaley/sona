@@ -24,7 +24,7 @@ function time(seconds) {
 }
 let mic, available, checking=false, installing=false;
 function permissions(){
-  const mac=system==='macos', needMic=mac&&mic!=='granted', needPaste=preferences.auto_paste&&!hasAccess;
+  const mac=system==='macos', needMic=mac&&mic!=='granted', needPaste=!hasAccess;
   $('#permission').hidden=!needPaste;
   $('#grant').hidden=!mac;
   $('#grantMic').hidden=!needMic;
@@ -48,17 +48,12 @@ function permissions(){
 function settings(){
   $('#lang').value=preferences.lang;
   $('#language').textContent=names[preferences.lang];
-  $('#paste').checked=preferences.auto_paste;
+  $('#keepCopy').checked=preferences.copy_after;
   $('#tray').checked=preferences.show_tray;
-  $('#clipboard').value=preferences.clipboard;
-  const help={
-    always:'После каждой диктовки текст заменит содержимое буфера обмена.',
-    on_failure:system==='macos'?'Если Sona не сможет вставить текст или проверить результат, она скопирует его.':
-      'Система не подтверждает вставку. Sona оставит копию текста в буфере обмена.',
-    never:system==='linux'?'В Linux для автовставки нужен буфер обмена. В этом режиме текст останется в истории.':
-      'Буфер обмена не изменится. Текст можно скопировать вручную из истории.'
-  };
-  $('#copyHelp').textContent=help[preferences.clipboard];
+  $('#copyHelp').textContent=preferences.copy_after
+    ?'После каждой диктовки текст останется в буфере обмена. Импорт файлов его не меняет.'
+    :system==='windows'?'Sona отправит текст без копирования. Скопировать его можно из истории.':
+      'После вставки Sona вернёт прежнее содержимое буфера. Текст всегда можно скопировать из истории.';
   $('#welcome').hidden=preferences.onboarded;
   document.body.classList.toggle('setup',!preferences.onboarded);
   permissions();
@@ -139,8 +134,7 @@ function bindSettings(initial){
   };
   $('#tray').onchange=e=>save({show_tray:e.target.checked});
   $('#lang').onchange=e=>save({lang:e.target.value});
-  $('#paste').onchange=e=>save({auto_paste:e.target.checked});
-  $('#clipboard').onchange=e=>save({clipboard:e.target.value});
+  $('#keepCopy').onchange=e=>save({copy_after:e.target.checked});
   $('#settings').onclick=$('#engine').onclick=$('#dictationTab').onclick=()=>showPrefs();
   $('#appTab').onclick=$('#upgrade button').onclick=()=>showPrefs(true);
   $('#checkUpdate').onclick=install;

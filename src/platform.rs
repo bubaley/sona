@@ -1,9 +1,8 @@
-use crate::delivery::Insertion;
+use crate::delivery::Delivery;
 use tauri::{AppHandle, Manager, PhysicalPosition};
-#[cfg(not(target_os = "macos"))]
-pub type Target = isize;
+type Clipboard = std::sync::Mutex<Option<arboard::Clipboard>>;
 #[cfg(target_os = "macos")]
-pub use native::{Target, mic_state, open_privacy};
+pub use native::{mic_state, open_privacy};
 
 pub fn show_hud(app: &AppHandle) {
     let Some(w) = app.get_webview_window("hud") else {
@@ -45,38 +44,19 @@ mod native {
         pub fn sona_present(window: *mut std::ffi::c_void);
         fn sona_mic() -> bool;
         fn sona_access(prompt: bool) -> bool;
-        fn sona_target() -> i32;
-        fn sona_focused(pid: i32) -> usize;
-        fn sona_release(element: usize);
-        fn sona_insert(pid: i32, original: usize, bytes: *const u8, len: usize) -> i32;
+        fn sona_paste(bytes: *const u8, len: usize, keep: bool) -> i32;
         fn sona_mic_state() -> i32;
         fn sona_open_privacy(mic: bool);
     }
     pub fn access(prompt: bool) -> bool {
         unsafe { sona_access(prompt) }
     }
-    pub struct Target {
-        pid: i32,
-        element: usize,
-    }
-    impl Drop for Target {
-        fn drop(&mut self) {
-            unsafe { sona_release(self.element) }
-        }
-    }
-    pub fn target() -> Target {
-        let pid = unsafe { sona_target() };
-        Target {
-            pid,
-            element: unsafe { sona_focused(pid) },
-        }
-    }
-    pub fn insert(target: Target, text: &str, _: bool) -> super::Insertion {
-        use super::Insertion::*;
-        match unsafe { sona_insert(target.pid, target.element, text.as_ptr(), text.len()) } {
-            2 => Confirmed,
-            1 => Sent,
-            _ => Unavailable,
+    pub fn paste(text: &str, keep: bool, _: &super::Clipboard) -> super::Delivery {
+        let flags = unsafe { sona_paste(text.as_ptr(), text.len(), keep) };
+        super::Delivery {
+            sent: flags & 1 != 0,
+            copied: flags & 2 != 0,
+            restore_failed: flags & 4 != 0,
         }
     }
     pub fn mic_state() -> &'static str {
@@ -98,30 +78,15 @@ mod native {
 
 #[cfg(target_os = "windows")]
 mod native {
-    use windows_sys::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
-    pub fn target() -> isize {
-        unsafe {
-            let hwnd = GetForegroundWindow();
-            let mut pid = 0;
-            GetWindowThreadProcessId(hwnd, &mut pid);
-            if pid == std::process::id() {
-                0
-            } else {
-                hwnd as isize
-            }
-        }
-    }
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
     pub fn access(_: bool) -> bool {
         true
     }
     pub fn microphone() -> bool {
         true
     }
-    pub fn insert(hwnd: isize, text: &str, clipboard: bool) -> super::Insertion {
-        use super::Insertion::*;
-        if hwnd == 0 || target() != hwnd {
-            return Unavailable;
-        }
+    pub fn paste(text: &str, keep: bool, clipboard: &super::Clipboard) -> super::Delivery {
+        let copied = keep && super::write(clipboard, text);
         let key = |vk, scan, flags| INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
@@ -133,7 +98,7 @@ mod native {
                 },
             },
         };
-        let keys = if clipboard {
+        let keys = if copied {
             vec![
                 key(VK_CONTROL, 0, 0),
                 key(VK_V, 0, 0),
@@ -150,17 +115,17 @@ mod native {
                 })
                 .collect()
         };
-        if unsafe {
+        let sent = unsafe {
             SendInput(
                 keys.len() as u32,
                 keys.as_ptr(),
                 std::mem::size_of::<INPUT>() as i32,
             )
-        } > 0
-        {
-            Sent
-        } else {
-            Unavailable
+        } == keys.len() as u32;
+        super::Delivery {
+            sent,
+            copied,
+            ..Default::default()
         }
     }
 }
@@ -177,54 +142,123 @@ mod native {
     pub fn access(_: bool) -> bool {
         std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some()
     }
-    pub fn target() -> isize {
-        if !access(false) {
-            return 0;
-        }
-        x11rb::connect(None)
-            .ok()
-            .and_then(|(c, _)| Some(c.get_input_focus().ok()?.reply().ok()?.focus as isize))
-            .unwrap_or(0)
+    fn owner() -> anyhow::Result<u32> {
+        let (c, _) = x11rb::connect(None)?;
+        let atom = c.intern_atom(false, b"CLIPBOARD")?.reply()?.atom;
+        Ok(c.get_selection_owner(atom)?.reply()?.owner)
     }
-    pub fn insert(win: isize, _: &str, clipboard: bool) -> super::Insertion {
-        fn inject(win: isize) -> anyhow::Result<()> {
-            let (c, _) = x11rb::connect(None)?;
-            let info = c.setup();
-            let map = c
-                .get_keyboard_mapping(info.min_keycode, info.max_keycode - info.min_keycode + 1)?
-                .reply()?;
-            let code = |sym| {
-                map.keysyms
-                    .chunks(map.keysyms_per_keycode as usize)
-                    .position(|row| row.contains(&sym))
-                    .map(|i| i as u8 + info.min_keycode)
+
+    fn inject() -> anyhow::Result<()> {
+        let (c, _) = x11rb::connect(None)?;
+        let info = c.setup();
+        let map = c
+            .get_keyboard_mapping(info.min_keycode, info.max_keycode - info.min_keycode + 1)?
+            .reply()?;
+        let code = |sym| {
+            map.keysyms
+                .chunks(map.keysyms_per_keycode as usize)
+                .position(|row| row.contains(&sym))
+                .map(|i| i as u8 + info.min_keycode)
+        };
+        let ctrl = code(0xffe3).ok_or_else(|| anyhow::anyhow!("Control"))?;
+        let v = code(0x76).ok_or_else(|| anyhow::anyhow!("V"))?;
+        anyhow::ensure!(c.get_input_focus()?.reply()?.focus > 1, "Focus changed");
+        for (event, key) in [
+            (KEY_PRESS_EVENT, ctrl),
+            (KEY_PRESS_EVENT, v),
+            (KEY_RELEASE_EVENT, v),
+            (KEY_RELEASE_EVENT, ctrl),
+        ] {
+            c.xtest_fake_input(event, key, 0, 0, 0, 0, 0)?.check()?;
+        }
+        c.flush()?;
+        Ok(())
+    }
+    pub fn paste(text: &str, keep: bool, clipboard: &super::Clipboard) -> super::Delivery {
+        if !access(false) {
+            return super::Delivery {
+                copied: keep && super::write(clipboard, text),
+                ..Default::default()
             };
-            let ctrl = code(0xffe3).ok_or_else(|| anyhow::anyhow!("Control"))?;
-            let v = code(0x76).ok_or_else(|| anyhow::anyhow!("V"))?;
-            anyhow::ensure!(
-                win > 1 && c.get_input_focus()?.reply()?.focus as isize == win,
-                "Focus changed"
-            );
-            for (event, key) in [
-                (KEY_PRESS_EVENT, ctrl),
-                (KEY_PRESS_EVENT, v),
-                (KEY_RELEASE_EVENT, v),
-                (KEY_RELEASE_EVENT, ctrl),
-            ] {
-                c.xtest_fake_input(event, key, 0, 0, 0, 0, 0)?.check()?;
+        }
+        let mut guard = clipboard.lock().unwrap();
+        let Ok(board) = super::get(&mut guard) else {
+            return Default::default();
+        };
+        let mut saved = None;
+        if !keep {
+            let Ok(before) = owner() else {
+                return Default::default();
+            };
+            if before != 0 {
+                // Preserve supported formats. Don't replace opaque clipboard content.
+                saved = Some(
+                    if let Ok(files) = board.get().file_list()
+                        && !files.is_empty()
+                    {
+                        Saved::Files(files)
+                    } else if let Ok(html) = board.get().html() {
+                        Saved::Html(html, board.get_text().ok())
+                    } else if let Ok(old) = board.get_text() {
+                        Saved::Text(old)
+                    } else if let Ok(image) = board.get_image() {
+                        Saved::Image(image)
+                    } else {
+                        return Default::default();
+                    },
+                );
             }
-            c.flush()?;
-            Ok(())
+            if owner().ok() != Some(before) {
+                return Default::default();
+            }
         }
-        if clipboard && access(false) && inject(win).is_ok() {
-            super::Insertion::Sent
-        } else {
-            super::Insertion::Unavailable
+        if board.set_text(text.to_owned()).is_err() {
+            return Default::default();
         }
+        let stamp = owner().ok();
+        let sent = inject().is_ok();
+        let mut restore_failed = false;
+        if !keep {
+            std::thread::sleep(std::time::Duration::from_millis(450));
+            if owner().ok() == stamp && board.get_text().is_ok_and(|s| s == text) {
+                restore_failed = match saved {
+                    None => board.clear(),
+                    Some(Saved::Files(files)) => board.set().file_list(&files),
+                    Some(Saved::Html(html, alt)) => board.set_html(html, alt),
+                    Some(Saved::Text(old)) => board.set_text(old),
+                    Some(Saved::Image(image)) => board.set_image(image),
+                }
+                .is_err();
+            }
+        }
+        super::Delivery {
+            sent,
+            copied: keep,
+            restore_failed,
+        }
+    }
+    enum Saved {
+        Text(String),
+        Html(String, Option<String>),
+        Files(Vec<std::path::PathBuf>),
+        Image(arboard::ImageData<'static>),
     }
 }
-pub use native::{access, insert, microphone, target};
-
+pub use native::{access, microphone, paste};
+pub fn get(
+    slot: &mut Option<arboard::Clipboard>,
+) -> Result<&mut arboard::Clipboard, arboard::Error> {
+    if slot.is_none() {
+        *slot = Some(arboard::Clipboard::new()?);
+    }
+    Ok(slot.as_mut().unwrap())
+}
+#[cfg(not(target_os = "macos"))]
+fn write(clipboard: &Clipboard, text: &str) -> bool {
+    get(&mut clipboard.lock().unwrap())
+        .and_then(|b| b.set_text(text.to_owned()))
+        .is_ok()
+}
 #[cfg(not(target_os = "macos"))]
 pub fn mic_state() -> &'static str {
     "system"

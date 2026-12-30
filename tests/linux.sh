@@ -32,6 +32,7 @@ grep -q '"hud":true' "$dir/status.json"
 grep -q '"shortcut":true' "$dir/status.json"
 grep -q '"model":true' "$dir/status.json"
 cc /fixtures/receiver.c -o receiver $(pkg-config --cflags --libs gtk+-3.0) -lX11 -l:libXtst.so.6
+printf "clipboard-before-dictation" | xclip -in -selection clipboard
 for mode in tap hold; do
 echo "Testing $mode"
 SONA_ISOLATED_XVFB=1 ./receiver "$mode" &
@@ -41,7 +42,8 @@ paplay /fixtures/voice.wav
 wait "$receiver" || { ls -al "$dir/history"; cat "$dir"/history/*.json; exit 1; }
 cat "$dir"/history/*.json
 echo
-xclip -o -selection clipboard | grep 'завтра'
+sleep 1
+xclip -o -selection clipboard | grep 'clipboard-before-dictation'
 kill -0 "$pid"
 done
 test "$(find "$dir/history" -name '*.json' | wc -l)" -eq 2
